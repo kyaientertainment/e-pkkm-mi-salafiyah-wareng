@@ -1,67 +1,108 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { supabase } from './supabaseClient';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
-  ShieldCheck,
-  FileText,
-  Upload,
-  FolderPlus,
-  Search,
-  Eye,
-  Download,
-  Trash2,
-  Edit3,
-  Settings,
-  LogOut,
-  CheckCircle2,
-  AlertCircle,
-  ExternalLink,
-  Printer,
-  ChevronLeft,
-  ChevronRight,
-  Maximize2,
-  Minimize2,
-  Link as LinkIcon,
-  Lock,
-  RefreshCw,
-  X,
-  BookOpen
+  BookOpen, Lock, LogOut, Settings, Upload, FileText, ExternalLink,
+  Trash2, Edit3, Plus, Search, CheckCircle2, AlertCircle, Printer,
+  ChevronRight, ChevronDown, FolderOpen, Link as LinkIcon, Eye, X,
+  Save, Shield, Calendar, Layers, UploadCloud, CheckSquare, Square,
+  Menu, Image as ImageIcon, FolderPlus, ListPlus
 } from 'lucide-react';
+import { supabase } from './supabaseClient';
 
 const DEFAULT_COMPONENTS = [
-  { id: 1, code: 'K1', name: 'Usaha Pengembangan Madrasah', targetCount: 7 },
-  { id: 2, code: 'K2', name: 'Pelaksanaan Tugas Manajerial', targetCount: 10 },
-  { id: 3, code: 'K3', name: 'Pengembangan Kewirausahaan', targetCount: 5 },
-  { id: 4, code: 'K4', name: 'Supervisi kepada Guru dan Tenaga Kependidikan', targetCount: 4 },
-  { id: 5, code: 'K5', name: 'Hasil Kinerja Kepala Madrasah', targetCount: 4 }
+  {
+    id: 1,
+    code: 'K1',
+    name: 'Usaha Pengembangan Madrasah',
+    submenus: [
+      { id: '1.1', code: '1.1', name: 'Mengembangkan madrasah sesuai dengan kebutuhan' },
+      { id: '1.2', code: '1.2', name: 'Mengelola perubahan dan pengembangan madrasah' },
+      { id: '1.3', code: '1.3', name: 'Mengelola hubungan antara madrasah dan masyarakat' },
+      { id: '1.4', code: '1.4', name: 'Mengelola pencapaian 8 SNP' },
+      { id: '1.5', code: '1.5', name: 'Mengelola unit layanan khusus madrasah' },
+      { id: '1.6', code: '1.6', name: 'Mengelola sistem informasi madrasah' },
+      { id: '1.7', code: '1.7', name: 'Memanfaatkan kemajuan teknologi informasi' }
+    ]
+  },
+  {
+    id: 2,
+    code: 'K2',
+    name: 'Pelaksanaan Tugas Manajerial',
+    submenus: [
+      { id: '2.1', code: '2.1', name: 'Menyusun perencanaan madrasah' },
+      { id: '2.2', code: '2.2', name: 'Memimpin madrasah dalam pendayagunaan sumber daya' },
+      { id: '2.3', code: '2.3', name: 'Menciptakan budaya dan iklim madrasah yang kondusif' },
+      { id: '2.4', code: '2.4', name: 'Mengelola guru dan staf dalam pendayagunaan SDM' },
+      { id: '2.5', code: '2.5', name: 'Mengelola sarana dan prasarana madrasah' },
+      { id: '2.6', code: '2.6', name: 'Mengelola peserta didik' },
+      { id: '2.7', code: '2.7', name: 'Mengelola pengembangan kurikulum dan pembelajaran' },
+      { id: '2.8', code: '2.8', name: 'Mengelola keuangan madrasah' },
+      { id: '2.9', code: '2.9', name: 'Mengelola ketatausahaan madrasah' },
+      { id: '2.10', code: '2.10', name: 'Melakukan monitoring, evaluasi, dan pelaporan' }
+    ]
+  },
+  {
+    id: 3,
+    code: 'K3',
+    name: 'Pengembangan Kewirausahaan',
+    submenus: [
+      { id: '3.1', code: '3.1', name: 'Menciptakan inovasi yang berguna bagi madrasah' },
+      { id: '3.2', code: '3.2', name: 'Bekerja keras untuk mencapai keberhasilan madrasah' },
+      { id: '3.3', code: '3.3', name: 'Memiliki motivasi yang kuat untuk sukses' },
+      { id: '3.4', code: '3.4', name: 'Pantang menyerah dan selalu mencari solusi terbaik' },
+      { id: '3.5', code: '3.5', name: 'Memiliki naluri kewirausahaan dalam mengelola kegiatan' }
+    ]
+  },
+  {
+    id: 4,
+    code: 'K4',
+    name: 'Supervisi kepada Guru dan Tenaga Kependidikan',
+    submenus: [
+      { id: '4.1', code: '4.1', name: 'Menyusun program supervisi akademik' },
+      { id: '4.2', code: '4.2', name: 'Melaksanakan supervisi akademik terhadap guru' },
+      { id: '4.3', code: '4.3', name: 'Menilai dan menindaklanjuti kegiatan supervisi' },
+      { id: '4.4', code: '4.4', name: 'Melaksanakan supervisi tenaga kependidikan' }
+    ]
+  },
+  {
+    id: 5,
+    code: 'K5',
+    name: 'Hasil Kinerja Kepala Madrasah',
+    submenus: [
+      { id: '5.1', code: '5.1', name: 'Prestasi peserta didik' },
+      { id: '5.2', code: '5.2', name: 'Prestasi pendidik dan tenaga kependidikan' },
+      { id: '5.3', code: '5.3', name: 'Prestasi madrasah' },
+      { id: '5.4', code: '5.4', name: 'Prestasi kepala madrasah' }
+    ]
+  }
 ];
 
-function formatBytes(bytes) {
-  if (!bytes || bytes === 0) return '-';
-  const k = 1024;
-  const sizes = ['Bytes', 'KB', 'MB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-}
-
-function compareIndicator(a, b) {
-  const partsA = String(a.indicator_code || '').split('.').map(Number);
-  const partsB = String(b.indicator_code || '').split('.').map(Number);
-  for (let i = 0; i < Math.max(partsA.length, partsB.length); i++) {
-    const numA = isNaN(partsA[i]) ? 0 : partsA[i];
-    const numB = isNaN(partsB[i]) ? 0 : partsB[i];
-    if (numA !== numB) return numA - numB;
-  }
-  return a.title.localeCompare(b.title);
-}
+const normalizeComponents = (rawComponents) => {
+  if (!Array.isArray(rawComponents) || rawComponents.length === 0) return DEFAULT_COMPONENTS;
+  return rawComponents.map((comp, idx) => {
+    if (Array.isArray(comp.submenus)) return comp;
+    const count = comp.targetCount || 4;
+    const generatedSubmenus = Array.from({ length: count }, (_, i) => ({
+      id: `${idx + 1}.${i + 1}`,
+      code: `${idx + 1}.${i + 1}`,
+      name: `Indikator ${idx + 1}.${i + 1}`
+    }));
+    return {
+      id: comp.id || idx + 1,
+      code: comp.code || `K${idx + 1}`,
+      name: comp.name || `Komponen ${idx + 1}`,
+      submenus: generatedSubmenus
+    };
+  });
+};
 
 export default function App() {
-  // State Sesi & Konfigurasi
-  const [role, setRole] = useState(() => sessionStorage.getItem('epkkm_role') || null);
+  const [role, setRole] = useState(null); // 'admin' | 'supervisor' | null
   const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [dbError, setDbError] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+  const [dbError, setDbError] = useState(false);
 
+  // Pengaturan Aplikasi
   const [settings, setSettings] = useState({
     madrasah_name: 'MI Salafiyah Wareng',
     assessment_year: '2026',
@@ -69,225 +110,263 @@ export default function App() {
     admin_pin: '123456',
     supervisor_pin: '654321',
     supervisor_active: true,
+    logo_url: '',
     components: DEFAULT_COMPONENTS
   });
 
+  // Dokumen PKKM
   const [documents, setDocuments] = useState([]);
-  const [activeTab, setActiveTab] = useState('all');
+
+  // Navigasi Sidebar & Filter
+  const [selectedComponent, setSelectedComponent] = useState('ALL');
+  const [selectedSubmenu, setSelectedSubmenu] = useState('ALL');
+  const [expandedMenus, setExpandedMenus] = useState({ 1: true, 2: false, 3: false, 4: false, 5: false });
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   // Modal States
-  const [showAddModal, setShowAddModal] = useState(false);
+  const [showDocModal, setShowDocModal] = useState(false);
+  const [editingDoc, setEditingDoc] = useState(null);
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
-  const [showPrintModal, setShowPrintModal] = useState(false);
-  const [editingDoc, setEditingDoc] = useState(null);
-  const [viewerIndex, setViewerIndex] = useState(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const viewerRef = useRef(null);
+  const [settingsTab, setSettingsTab] = useState('umum'); // 'umum' | 'menu' | 'keamanan'
+  const [previewDoc, setPreviewDoc] = useState(null);
 
-  // Form States
-  const [formData, setFormData] = useState({
+  // Form Single Upload / Edit
+  const [docForm, setDocForm] = useState({
     component_id: 1,
     indicator_code: '1.1',
     title: '',
-    evidence_type: 'pdf',
-    external_url: '',
-    file: null
+    file_type: 'pdf',
+    file_url: '',
+    file_name: '',
+    notes: ''
   });
-  const [submitting, setSubmitting] = useState(false);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   // Bulk Upload States
   const [bulkComponentId, setBulkComponentId] = useState(1);
-  const [bulkFiles, setBulkFiles] = useState([]);
+  const [bulkQueue, setBulkQueue] = useState([]);
+  const [isBulkUploading, setIsBulkUploading] = useState(false);
 
   // Settings Form State
-  const [settingsDraft, setSettingsDraft] = useState(null);
+  const [settingsForm, setSettingsForm] = useState(null);
+  const [logoUploading, setLogoUploading] = useState(false);
 
+  // Fetch initial data
   useEffect(() => {
     fetchInitialData();
   }, []);
 
-  async function fetchInitialData() {
-    setLoading(true);
-    setDbError('');
+  const fetchInitialData = async () => {
+    setIsLoading(true);
     try {
-      const { data: cfg, error: cfgErr } = await supabase
+      const { data: settingsData, error: settingsErr } = await supabase
         .from('app_settings')
         .select('*')
         .eq('id', 1)
         .single();
 
-      if (cfgErr) throw cfgErr;
-      if (cfg) {
-        setSettings(cfg);
+      if (settingsErr) throw settingsErr;
+
+      if (settingsData) {
+        setSettings({
+          ...settingsData,
+          logo_url: settingsData.logo_url || '',
+          components: normalizeComponents(settingsData.components)
+        });
       }
 
-      const { data: docs, error: docsErr } = await supabase
+      const { data: docsData, error: docsErr } = await supabase
         .from('pkkm_documents')
         .select('*')
-        .order('created_at', { ascending: true });
+        .order('indicator_code', { ascending: true });
 
       if (docsErr) throw docsErr;
-      setDocuments((docs || []).sort(compareIndicator));
+      setDocuments(docsData || []);
+      setDbError(false);
     } catch (err) {
       console.error('Supabase fetch error:', err);
-      setDbError(
-        'Belum terhubung ke database Supabase. Pastikan file .env sudah diisi dan skrip supabase_setup.sql telah dijalankan.'
-      );
+      setDbError(true);
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
-  }
+  };
 
-  // Komponen aktif sesuai mode (4 untuk Tahunan, 5 untuk 4 Tahunan)
+  // Komponen aktif sesuai mode (Tahunan = 4 komponen pertama, 4 Tahunan = semua komponen)
   const activeComponents = useMemo(() => {
-    const list = settings.components || DEFAULT_COMPONENTS;
-    return settings.mode === 'tahunan' ? list.slice(0, 4) : list.slice(0, 5);
-  }, [settings]);
+    const allComps = normalizeComponents(settings.components);
+    return settings.mode === 'tahunan' ? allComps.slice(0, 4) : allComps;
+  }, [settings.components, settings.mode]);
+
+  const totalTargetIndicators = useMemo(() => {
+    return activeComponents.reduce((sum, c) => sum + (c.submenus?.length || 0), 0);
+  }, [activeComponents]);
+
+  const completedIndicatorsCount = useMemo(() => {
+    const activeIds = new Set(activeComponents.map((c) => c.id));
+    const uniqueIndicators = new Set(
+      documents
+        .filter((d) => activeIds.has(d.component_id))
+        .map((d) => `${d.component_id}-${d.indicator_code.trim()}`)
+    );
+    return uniqueIndicators.size;
+  }, [documents, activeComponents]);
+
+  const progressPercentage = totalTargetIndicators > 0
+    ? Math.min(100, Math.round((completedIndicatorsCount / totalTargetIndicators) * 100))
+    : 0;
 
   // Filter Dokumen
   const filteredDocuments = useMemo(() => {
-    const validCompIds = new Set(activeComponents.map((c) => c.id));
-    return documents
-      .filter((doc) => validCompIds.has(doc.component_id))
-      .filter((doc) => (activeTab === 'all' ? true : doc.component_id === Number(activeTab)))
-      .filter((doc) => {
-        if (!searchQuery.trim()) return true;
+    const activeIds = new Set(activeComponents.map((c) => c.id));
+    return documents.filter((doc) => {
+      if (!activeIds.has(doc.component_id)) return false;
+      if (selectedComponent !== 'ALL' && doc.component_id !== Number(selectedComponent)) {
+        return false;
+      }
+      if (selectedSubmenu !== 'ALL' && doc.indicator_code.trim() !== selectedSubmenu.trim()) {
+        return false;
+      }
+      if (searchQuery.trim() !== '') {
         const q = searchQuery.toLowerCase();
         return (
           doc.title.toLowerCase().includes(q) ||
-          doc.indicator_code.toLowerCase().includes(q)
+          doc.indicator_code.toLowerCase().includes(q) ||
+          (doc.notes && doc.notes.toLowerCase().includes(q))
         );
-      })
-      .sort(compareIndicator);
-  }, [documents, activeComponents, activeTab, searchQuery]);
-
-  // Statistik Kelengkapan
-  const stats = useMemo(() => {
-    const totalTarget = activeComponents.reduce((acc, c) => acc + (Number(c.targetCount) || 0), 0);
-    const validIds = new Set(activeComponents.map((c) => c.id));
-    const uploadedCount = documents.filter((d) => validIds.has(d.component_id)).length;
-    const percentage = totalTarget > 0 ? Math.min(100, Math.round((uploadedCount / totalTarget) * 100)) : 0;
-    return { totalTarget, uploadedCount, percentage };
-  }, [activeComponents, documents]);
+      }
+      return true;
+    });
+  }, [documents, activeComponents, selectedComponent, selectedSubmenu, searchQuery]);
 
   // Login Handler
-  function handleLogin(e) {
+  const handleLogin = (e) => {
     e.preventDefault();
-    setPinError('');
-    const cleanPin = pinInput.trim();
-
-    if (cleanPin === settings.admin_pin) {
+    setLoginError('');
+    if (pinInput === settings.admin_pin) {
       setRole('admin');
-      sessionStorage.setItem('epkkm_role', 'admin');
       setPinInput('');
-    } else if (cleanPin === settings.supervisor_pin) {
+    } else if (pinInput === settings.supervisor_pin) {
       if (!settings.supervisor_active) {
-        setPinError('Akses PIN Pengawas sedang dinonaktifkan oleh Admin Madrasah.');
+        setLoginError('Akses Pengawas sedang dinonaktifkan oleh Admin Madrasah.');
         return;
       }
-      setRole('pengawas');
-      sessionStorage.setItem('epkkm_role', 'pengawas');
+      setRole('supervisor');
       setPinInput('');
     } else {
-      setPinError('PIN tidak valid, silakan coba lagi.');
+      setLoginError('PIN tidak valid. Silakan periksa kembali PIN Anda.');
     }
-  }
+  };
 
-  function handleLogout() {
-    setRole(null);
-    sessionStorage.removeItem('epkkm_role');
-    setActiveTab('all');
-    setSearchQuery('');
-  }
+  // Toggle Expand Submenu di Sidebar
+  const toggleMenuExpand = (compId, e) => {
+    if (e) e.stopPropagation();
+    setExpandedMenus((prev) => ({ ...prev, [compId]: !prev[compId] }));
+  };
 
-  // Buka Modal Tambah Dokumen
-  function openAddModal(defaultCompId = 1) {
-    const compDocs = documents.filter((d) => d.component_id === defaultCompId);
-    const nextNum = compDocs.length + 1;
+  const handleSelectAllMenu = () => {
+    setSelectedComponent('ALL');
+    setSelectedSubmenu('ALL');
+    setMobileSidebarOpen(false);
+  };
+
+  const handleSelectComponentMenu = (compId) => {
+    setSelectedComponent(compId);
+    setSelectedSubmenu('ALL');
+    setExpandedMenus((prev) => ({ ...prev, [compId]: true }));
+    setMobileSidebarOpen(false);
+  };
+
+  const handleSelectSubmenu = (compId, subCode) => {
+    setSelectedComponent(compId);
+    setSelectedSubmenu(subCode);
+    setMobileSidebarOpen(false);
+  };
+
+  // Buka Modal Tambah / Edit Dokumen
+  const openAddModal = () => {
+    const defaultCompId = selectedComponent !== 'ALL' ? Number(selectedComponent) : (activeComponents[0]?.id || 1);
+    const targetComp = activeComponents.find((c) => c.id === defaultCompId) || activeComponents[0];
+    const defaultSubCode = selectedSubmenu !== 'ALL'
+      ? selectedSubmenu
+      : (targetComp?.submenus?.[0]?.code || `${defaultCompId}.1`);
+
     setEditingDoc(null);
-    setFormData({
+    setSelectedFile(null);
+    setDocForm({
       component_id: defaultCompId,
-      indicator_code: `${defaultCompId}.${nextNum}`,
+      indicator_code: defaultSubCode,
       title: '',
-      evidence_type: 'pdf',
-      external_url: '',
-      file: null
+      file_type: 'pdf',
+      file_url: '',
+      file_name: '',
+      notes: ''
     });
-    setShowAddModal(true);
-  }
+    setShowDocModal(true);
+  };
 
-  // Simpan Dokumen Baru / Edit
-  async function handleSaveDocument(e) {
+  const openEditModal = (doc) => {
+    setEditingDoc(doc);
+    setSelectedFile(null);
+    setDocForm({
+      component_id: doc.component_id,
+      indicator_code: doc.indicator_code,
+      title: doc.title,
+      file_type: doc.file_type,
+      file_url: doc.file_url,
+      file_name: doc.file_name || '',
+      notes: doc.notes || ''
+    });
+    setShowDocModal(true);
+  };
+
+  // Simpan Dokumen Tunggal
+  const handleSaveDocument = async (e) => {
     e.preventDefault();
-    if (!formData.title.trim()) return;
-    setSubmitting(true);
+    if (!docForm.title.trim() || !docForm.indicator_code.trim()) return;
+    setIsSaving(true);
 
     try {
-      let fileUrl = editingDoc?.file_url || '';
-      let filePath = editingDoc?.file_path || null;
-      let fileSize = editingDoc?.file_size || '-';
+      let finalUrl = docForm.file_url;
+      let finalFileName = docForm.file_name;
 
-      if (formData.evidence_type === 'pdf') {
-        if (formData.file) {
-          if (formData.file.type !== 'application/pdf') {
-            alert('Hanya file format .PDF yang diperbolehkan.');
-            setSubmitting(false);
-            return;
-          }
-          if (formData.file.size > 20 * 1024 * 1024) {
-            alert('Ukuran file maksimal adalah 20 MB.');
-            setSubmitting(false);
-            return;
-          }
-
-          // Hapus file lama jika sedang edit dan mengganti file
-          if (editingDoc?.file_path) {
-            await supabase.storage.from('pkkm-pdfs').remove([editingDoc.file_path]);
-          }
-
-          const safeName = formData.file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-          const storagePath = `komponen-${formData.component_id}/${Date.now()}_${safeName}`;
-
-          const { error: uploadErr } = await supabase.storage
+      if (docForm.file_type === 'pdf') {
+        if (selectedFile) {
+          const cleanName = selectedFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+          const filePath = `komponen-${docForm.component_id}/${Date.now()}_${cleanName}`;
+          const { error: uploadError } = await supabase.storage
             .from('pkkm-pdfs')
-            .upload(storagePath, formData.file, { contentType: 'application/pdf' });
+            .upload(filePath, selectedFile);
 
-          if (uploadErr) throw uploadErr;
+          if (uploadError) throw uploadError;
 
-          const { data: pubData } = supabase.storage
+          const { data: publicUrlData } = supabase.storage
             .from('pkkm-pdfs')
-            .getPublicUrl(storagePath);
+            .getPublicUrl(filePath);
 
-          fileUrl = pubData.publicUrl;
-          filePath = storagePath;
-          fileSize = formatBytes(formData.file.size);
+          finalUrl = publicUrlData.publicUrl;
+          finalFileName = selectedFile.name;
         } else if (!editingDoc) {
           alert('Silakan pilih file PDF terlebih dahulu.');
-          setSubmitting(false);
+          setIsSaving(false);
           return;
         }
-      } else {
-        if (!formData.external_url.trim()) {
-          alert('Silakan masukkan tautan Google Drive / Video.');
-          setSubmitting(false);
-          return;
-        }
-        fileUrl = formData.external_url.trim();
-        filePath = null;
-        fileSize = 'Tautan Cloud';
+      } else if (!finalUrl.trim()) {
+        alert('Silakan masukkan tautan dokumen (Google Drive / Video / Web).');
+        setIsSaving(false);
+        return;
       }
 
       const payload = {
-        component_id: Number(formData.component_id),
-        indicator_code: formData.indicator_code.trim(),
-        title: formData.title.trim(),
-        evidence_type: formData.evidence_type,
-        file_path: filePath,
-        file_url: fileUrl,
-        file_size: fileSize,
-        assessment_year: settings.assessment_year
+        component_id: Number(docForm.component_id),
+        indicator_code: docForm.indicator_code.trim(),
+        title: docForm.title.trim(),
+        file_type: docForm.file_type,
+        file_url: finalUrl.trim(),
+        file_name: finalFileName,
+        notes: docForm.notes.trim()
       };
 
       if (editingDoc) {
@@ -297,155 +376,292 @@ export default function App() {
           .eq('id', editingDoc.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from('pkkm_documents').insert([payload]);
+        const { error } = await supabase
+          .from('pkkm_documents')
+          .insert([payload]);
         if (error) throw error;
       }
 
       await fetchInitialData();
-      setShowAddModal(false);
+      setShowDocModal(false);
     } catch (err) {
       alert('Gagal menyimpan dokumen: ' + err.message);
     } finally {
-      setSubmitting(false);
+      setIsSaving(false);
     }
-  }
+  };
 
-  // Bulk Upload PDF
-  async function handleBulkUpload(e) {
-    e.preventDefault();
-    if (bulkFiles.length === 0) return;
-    setSubmitting(true);
-
+  // Hapus Dokumen
+  const handleDeleteDocument = async (doc) => {
+    if (!window.confirm(`Hapus dokumen "${doc.title}"?`)) return;
     try {
-      const compId = Number(bulkComponentId);
-      let currentCount = documents.filter((d) => d.component_id === compId).length;
+      const { error } = await supabase
+        .from('pkkm_documents')
+        .delete()
+        .eq('id', doc.id);
+      if (error) throw error;
+      await fetchInitialData();
+    } catch (err) {
+      alert('Gagal menghapus dokumen: ' + err.message);
+    }
+  };
 
-      for (const file of bulkFiles) {
-        if (file.type !== 'application/pdf') continue;
-        currentCount += 1;
-        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const storagePath = `komponen-${compId}/${Date.now()}_${currentCount}_${safeName}`;
+  // Bulk Upload Handlers
+  const handleBulkFileSelect = (e) => {
+    const files = Array.from(e.target.files || []);
+    const compId = selectedComponent !== 'ALL' ? Number(selectedComponent) : 1;
+    setBulkComponentId(compId);
 
+    const parsed = files.map((file, idx) => {
+      const rawName = file.name.replace(/\.pdf$/i, '');
+      const match = rawName.match(/^(\d+\.\d+(?:\.\d+)?)\s*[-_.]?\s*(.*)$/);
+      return {
+        id: `${Date.now()}-${idx}`,
+        file,
+        indicator_code: match ? match[1] : `${compId}.${idx + 1}`,
+        title: match && match[2] ? match[2].replace(/[_-]/g, ' ') : rawName.replace(/[_-]/g, ' '),
+        status: 'pending'
+      };
+    });
+
+    setBulkQueue((prev) => [...prev, ...parsed]);
+  };
+
+  const handleBulkUploadSubmit = async () => {
+    if (bulkQueue.length === 0) return;
+    setIsBulkUploading(true);
+
+    for (let i = 0; i < bulkQueue.length; i++) {
+      const item = bulkQueue[i];
+      if (item.status === 'done') continue;
+
+      setBulkQueue((prev) =>
+        prev.map((q) => (q.id === item.id ? { ...q, status: 'uploading' } : q))
+      );
+
+      try {
+        const cleanName = item.file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const filePath = `komponen-${bulkComponentId}/${Date.now()}_${cleanName}`;
         const { error: upErr } = await supabase.storage
           .from('pkkm-pdfs')
-          .upload(storagePath, file, { contentType: 'application/pdf' });
+          .upload(filePath, item.file);
 
         if (upErr) throw upErr;
 
         const { data: pubData } = supabase.storage
           .from('pkkm-pdfs')
-          .getPublicUrl(storagePath);
+          .getPublicUrl(filePath);
 
-        const cleanTitle = file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ');
-
-        await supabase.from('pkkm_documents').insert([
+        const { error: dbErr } = await supabase.from('pkkm_documents').insert([
           {
-            component_id: compId,
-            indicator_code: `${compId}.${currentCount}`,
-            title: cleanTitle,
-            evidence_type: 'pdf',
-            file_path: storagePath,
+            component_id: Number(bulkComponentId),
+            indicator_code: item.indicator_code.trim(),
+            title: item.title.trim(),
+            file_type: 'pdf',
             file_url: pubData.publicUrl,
-            file_size: formatBytes(file.size),
-            assessment_year: settings.assessment_year
+            file_name: item.file.name,
+            notes: ''
           }
         ]);
+
+        if (dbErr) throw dbErr;
+
+        setBulkQueue((prev) =>
+          prev.map((q) => (q.id === item.id ? { ...q, status: 'done' } : q))
+        );
+      } catch (err) {
+        console.error(err);
+        setBulkQueue((prev) =>
+          prev.map((q) => (q.id === item.id ? { ...q, status: 'error' } : q))
+        );
       }
-
-      await fetchInitialData();
-      setBulkFiles([]);
-      setShowBulkModal(false);
-    } catch (err) {
-      alert('Terjadi kendala saat unggah massal: ' + err.message);
-    } finally {
-      setSubmitting(false);
     }
-  }
 
-  // Hapus Dokumen
-  async function handleDeleteDocument(doc) {
-    if (!window.confirm(`Hapus dokumen "${doc.indicator_code} - ${doc.title}"?`)) return;
+    await fetchInitialData();
+    setIsBulkUploading(false);
+  };
+
+  // Upload Logo Madrasah
+  const handleLogoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setLogoUploading(true);
     try {
-      if (doc.file_path) {
-        await supabase.storage.from('pkkm-pdfs').remove([doc.file_path]);
-      }
-      const { error } = await supabase.from('pkkm_documents').delete().eq('id', doc.id);
-      if (error) throw error;
-      setDocuments((prev) => prev.filter((item) => item.id !== doc.id));
-    } catch (err) {
-      alert('Gagal menghapus dokumen: ' + err.message);
-    }
-  }
+      const ext = file.name.split('.').pop();
+      const filePath = `branding/logo-madrasah-${Date.now()}.${ext}`;
+      const { error: upErr } = await supabase.storage
+        .from('pkkm-pdfs')
+        .upload(filePath, file, { upsert: true });
 
-  // Simpan Pengaturan
-  async function handleSaveSettings(e) {
-    e.preventDefault();
-    if (settingsDraft.admin_pin === settingsDraft.supervisor_pin) {
-      alert('PIN Admin dan PIN Pengawas tidak boleh sama.');
+      if (upErr) throw upErr;
+
+      const { data: pubData } = supabase.storage
+        .from('pkkm-pdfs')
+        .getPublicUrl(filePath);
+
+      setSettingsForm((prev) => ({ ...prev, logo_url: pubData.publicUrl }));
+    } catch (err) {
+      alert('Gagal mengunggah logo: ' + err.message);
+    } finally {
+      setLogoUploading(false);
+    }
+  };
+
+  // Manajemen Menu & Sub-menu Dinamis di Pengaturan
+  const handleAddMainMenu = () => {
+    const nextNum = settingsForm.components.length + 1;
+    const newId = Date.now();
+    setSettingsForm((prev) => ({
+      ...prev,
+      components: [
+        ...prev.components,
+        {
+          id: newId,
+          code: `K${nextNum}`,
+          name: `Komponen Penilaian ${nextNum}`,
+          submenus: [
+            { id: `${nextNum}.1`, code: `${nextNum}.1`, name: `Indikator ${nextNum}.1` }
+          ]
+        }
+      ]
+    }));
+  };
+
+  const handleRemoveMainMenu = (compId) => {
+    if (settingsForm.components.length <= 1) {
+      alert('Minimal harus ada 1 menu komponen utama.');
       return;
     }
-    setSubmitting(true);
+    setSettingsForm((prev) => ({
+      ...prev,
+      components: prev.components.filter((c) => c.id !== compId)
+    }));
+  };
+
+  const handleUpdateMainMenu = (compId, field, value) => {
+    setSettingsForm((prev) => ({
+      ...prev,
+      components: prev.components.map((c) => (c.id === compId ? { ...c, [field]: value } : c))
+    }));
+  };
+
+  const handleAddSubmenu = (compId, compIdx) => {
+    setSettingsForm((prev) => ({
+      ...prev,
+      components: prev.components.map((c) => {
+        if (c.id !== compId) return c;
+        const nextSubNum = (c.submenus?.length || 0) + 1;
+        const code = `${compIdx + 1}.${nextSubNum}`;
+        return {
+          ...c,
+          submenus: [
+            ...(c.submenus || []),
+            { id: `${Date.now()}`, code, name: `Indikator ${code}` }
+          ]
+        };
+      })
+    }));
+  };
+
+  const handleRemoveSubmenu = (compId, subId) => {
+    setSettingsForm((prev) => ({
+      ...prev,
+      components: prev.components.map((c) => {
+        if (c.id !== compId) return c;
+        return {
+          ...c,
+          submenus: c.submenus.filter((s) => s.id !== subId)
+        };
+      })
+    }));
+  };
+
+  const handleUpdateSubmenu = (compId, subId, field, value) => {
+    setSettingsForm((prev) => ({
+      ...prev,
+      components: prev.components.map((c) => {
+        if (c.id !== compId) return c;
+        return {
+          ...c,
+          submenus: c.submenus.map((s) => (s.id === subId ? { ...s, [field]: value } : s))
+        };
+      })
+    }));
+  };
+
+  // Simpan Pengaturan
+  const handleSaveSettings = async (e) => {
+    e.preventDefault();
+    setIsSaving(true);
     try {
+      const payload = {
+        madrasah_name: settingsForm.madrasah_name,
+        assessment_year: settingsForm.assessment_year,
+        mode: settingsForm.mode,
+        admin_pin: settingsForm.admin_pin,
+        supervisor_pin: settingsForm.supervisor_pin,
+        supervisor_active: settingsForm.supervisor_active,
+        logo_url: settingsForm.logo_url || '',
+        components: settingsForm.components
+      };
+
       const { error } = await supabase
         .from('app_settings')
-        .update({
-          madrasah_name: settingsDraft.madrasah_name,
-          assessment_year: settingsDraft.assessment_year,
-          mode: settingsDraft.mode,
-          admin_pin: settingsDraft.admin_pin,
-          supervisor_pin: settingsDraft.supervisor_pin,
-          supervisor_active: settingsDraft.supervisor_active,
-          components: settingsDraft.components,
-          updated_at: new Date().toISOString()
-        })
+        .update(payload)
         .eq('id', 1);
 
       if (error) throw error;
-      setSettings(settingsDraft);
+      setSettings((prev) => ({ ...prev, ...payload }));
       setShowSettingsModal(false);
     } catch (err) {
       alert('Gagal menyimpan pengaturan: ' + err.message);
     } finally {
-      setSubmitting(false);
+      setIsSaving(false);
     }
-  }
+  };
 
-  function toggleFullscreen() {
-    if (!document.fullscreenElement && viewerRef.current) {
-      viewerRef.current.requestFullscreen().catch(() => {});
-      setIsFullscreen(true);
-    } else if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
-      setIsFullscreen(false);
+  // Komponen Render Logo Madrasah
+  const MadrasahLogo = ({ size = 'md' }) => {
+    const dim = size === 'lg' ? 'w-20 h-20' : size === 'sm' ? 'w-9 h-9' : 'w-11 h-11';
+    if (settings.logo_url) {
+      return (
+        <img
+          src={settings.logo_url}
+          alt={`Logo ${settings.madrasah_name}`}
+          className={`${dim} object-contain rounded-xl bg-white p-1 shadow-sm border border-emerald-100`}
+        />
+      );
     }
-  }
+    return (
+      <div className={`${dim} bg-emerald-800 rounded-xl flex items-center justify-center text-amber-300 shadow-sm shrink-0`}>
+        <BookOpen className={size === 'lg' ? 'w-10 h-10' : 'w-5 h-5'} />
+      </div>
+    );
+  };
 
-  // ============================================================================
-  // HALAMAN LOGIN PIN
-  // ============================================================================
+  // ==================== TAMPILAN LOGIN ====================
   if (!role) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 flex flex-col justify-center items-center p-4">
-        <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden border border-emerald-100">
-          <div className="bg-emerald-800 px-8 py-8 text-center text-white relative">
-            <div className="w-16 h-16 bg-white/15 backdrop-blur-sm rounded-2xl flex items-center justify-center mx-auto mb-4 border border-white/25">
-              <BookOpen className="w-8 h-8 text-amber-300" />
+      <div className="min-h-screen bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-emerald-100">
+          <div className="bg-emerald-900 px-6 py-8 text-center text-white relative">
+            <div className="flex justify-center mb-4">
+              <MadrasahLogo size="lg" />
             </div>
-            <span className="inline-block px-3 py-1 rounded-full bg-emerald-950/60 text-amber-300 text-xs font-semibold tracking-wider uppercase mb-2">
-              Tahun Penilaian {settings.assessment_year}
+            <span className="inline-block px-3 py-1 bg-amber-500/20 border border-amber-400/30 text-amber-300 text-xs font-semibold rounded-full mb-2 tracking-wide">
+              TAHUN PENILAIAN {settings.assessment_year}
             </span>
-            <h1 className="text-2xl font-extrabold tracking-tight">
-              E-PKKM Digital
-            </h1>
-            <p className="text-emerald-100 text-sm mt-1 font-medium">
-              {settings.madrasah_name}
-            </p>
+            <h1 className="text-2xl font-bold tracking-tight">E-PKKM Digital</h1>
+            <p className="text-emerald-200 text-sm mt-1 font-medium">{settings.madrasah_name}</p>
           </div>
 
-          <form onSubmit={handleLogin} className="p-8 space-y-5">
+          <form onSubmit={handleLogin} className="p-6 space-y-5">
             {dbError && (
-              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs leading-relaxed">
-                <strong>Catatan Konfigurasi:</strong> {dbError}
+              <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-semibold">Catatan Konfigurasi:</span> Belum terhubung ke database Supabase.
+                </div>
               </div>
             )}
 
@@ -458,443 +674,504 @@ export default function App() {
                 <input
                   type="password"
                   inputMode="numeric"
-                  maxLength={12}
+                  maxLength={10}
                   value={pinInput}
                   onChange={(e) => setPinInput(e.target.value)}
                   placeholder="••••••"
-                  className="w-full pl-11 pr-4 py-3.5 text-center text-xl font-bold tracking-[0.35em] rounded-xl border border-slate-300 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-600/15 outline-none transition"
+                  className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-300 rounded-xl text-center text-xl tracking-[0.4em] font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-transparent"
                   required
                 />
               </div>
+              {loginError && (
+                <p className="text-red-600 text-xs mt-2 flex items-center gap-1 font-medium">
+                  <AlertCircle className="w-3.5 h-3.5" /> {loginError}
+                </p>
+              )}
             </div>
-
-            {pinError && (
-              <div className="flex items-center gap-2 text-rose-600 bg-rose-50 border border-rose-200 px-4 py-3 rounded-xl text-sm font-medium">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{pinError}</span>
-              </div>
-            )}
 
             <button
               type="submit"
-              disabled={loading}
-              className="w-full py-3.5 px-4 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl shadow-lg shadow-emerald-700/25 transition flex items-center justify-center gap-2"
+              disabled={isLoading}
+              className="w-full py-3 bg-emerald-800 hover:bg-emerald-700 text-white font-semibold rounded-xl shadow-md transition flex items-center justify-center gap-2"
             >
-              <ShieldCheck className="w-5 h-5" />
-              <span>{loading ? 'Memuat Sistem...' : 'Masuk ke Aplikasi'}</span>
+              <Shield className="w-4 h-4" />
+              {isLoading ? 'Memuat Sistem...' : 'Masuk ke Aplikasi'}
             </button>
 
-            <p className="text-center text-xs text-slate-400 pt-2">
-              Sistem Arsip Bukti Fisik Penilaian Kinerja Kepala Madrasah
-            </p>
+            <div className="pt-2 border-t border-slate-100 text-center">
+              <p className="text-xs text-slate-400">
+                Sistem Arsip Bukti Fisik Penilaian Kinerja Kepala Madrasah
+              </p>
+            </div>
           </form>
         </div>
       </div>
     );
   }
 
-  const currentViewedDoc = viewerIndex !== null ? filteredDocuments[viewerIndex] : null;
+  // Label Breadcrumb Aktif
+  const activeCompObj = activeComponents.find((c) => c.id === Number(selectedComponent));
+  const activeSubObj = activeCompObj?.submenus?.find((s) => s.code === selectedSubmenu);
 
-  // ============================================================================
-  // HALAMAN UTAMA (ADMIN & PENGAWAS)
-  // ============================================================================
+  // ==================== TAMPILAN UTAMA (SIDEBAR KIRI + KONTEN) ====================
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      {/* Navbar */}
-      <header className="bg-emerald-900 text-white sticky top-0 z-30 shadow-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center border border-white/20">
-              <BookOpen className="w-5 h-5 text-amber-300" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="font-bold text-base sm:text-lg leading-tight">
-                  E-PKKM {settings.madrasah_name}
-                </h1>
-                <span className="hidden md:inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-800 text-amber-300 border border-emerald-700">
-                  {settings.mode === 'tahunan' ? 'PKKM Tahunan (4 Komponen)' : 'PKKM 4 Tahunan (5 Komponen)'}
-                </span>
-              </div>
-              <p className="text-xs text-emerald-200">
-                Periode Penilaian {settings.assessment_year}
+    <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col lg:flex-row">
+      {/* Overlay Mobile Sidebar */}
+      {mobileSidebarOpen && (
+        <div
+          onClick={() => setMobileSidebarOpen(false)}
+          className="fixed inset-0 bg-slate-900/50 z-40 lg:hidden backdrop-blur-xs"
+        />
+      )}
+
+      {/* SIDEBAR NAVIGASI KIRI */}
+      <aside
+        className={`fixed lg:sticky top-0 left-0 z-50 h-screen w-72 bg-emerald-950 text-white flex flex-col shrink-0 transition-transform duration-200 ease-in-out no-print ${
+          mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        }`}
+      >
+        {/* Header Logo Madrasah di Sidebar */}
+        <div className="p-4 border-b border-emerald-900 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <MadrasahLogo size="md" />
+            <div className="min-w-0">
+              <h1 className="font-bold text-sm text-white truncate leading-tight">
+                {settings.madrasah_name}
+              </h1>
+              <p className="text-[11px] text-emerald-300 mt-0.5 truncate">
+                E-PKKM • Tahun {settings.assessment_year}
               </p>
             </div>
           </div>
+          <button
+            onClick={() => setMobileSidebarOpen(false)}
+            className="lg:hidden p-1.5 text-emerald-300 hover:text-white rounded-lg"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
-            <span
-              className={`px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 ${
-                role === 'admin'
-                  ? 'bg-amber-400 text-emerald-950'
-                  : 'bg-sky-100 text-sky-900'
-              }`}
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              {role === 'admin' ? 'Mode Admin' : 'Mode Pengawas (Baca)'}
+        {/* Badge Mode Penilaian */}
+        <div className="px-4 py-2.5 bg-emerald-900/60 border-b border-emerald-900 flex items-center justify-between text-xs">
+          <span className="text-emerald-200">Mode Penilaian:</span>
+          <span className="px-2 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-400/30 rounded-full font-semibold">
+            {settings.mode === 'tahunan' ? 'Tahunan' : '4 Tahunan'}
+          </span>
+        </div>
+
+        {/* Daftar Menu & Sub-menu Komponen */}
+        <nav className="flex-1 overflow-y-auto p-3 space-y-1.5">
+          <button
+            onClick={handleSelectAllMenu}
+            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
+              selectedComponent === 'ALL'
+                ? 'bg-emerald-700 text-white shadow-sm'
+                : 'text-emerald-200 hover:bg-emerald-900/70 hover:text-white'
+            }`}
+          >
+            <span className="flex items-center gap-2.5">
+              <Layers className="w-4 h-4 text-amber-300 shrink-0" />
+              Semua Komponen
             </span>
+            <span className="px-2 py-0.5 rounded-full text-[11px] bg-emerald-950/60 text-emerald-200">
+              {documents.length}
+            </span>
+          </button>
 
-            {role === 'admin' && (
-              <button
-                onClick={() => {
-                  setSettingsDraft(JSON.parse(JSON.stringify(settings)));
-                  setShowSettingsModal(true);
-                }}
-                className="p-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white transition"
-                title="Pengaturan PIN & Instrumen"
-              >
-                <Settings className="w-5 h-5" />
-              </button>
-            )}
-
-            <button
-              onClick={handleLogout}
-              className="px-3 py-2 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-semibold flex items-center gap-1.5 transition"
-            >
-              <LogOut className="w-4 h-4" />
-              <span className="hidden sm:inline">Keluar</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-        {/* Progress Bar & Ringkasan Kesiapan */}
-        <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="flex-1 space-y-2">
-            <div className="flex items-center justify-between text-sm">
-              <span className="font-bold text-slate-800 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                Progres Kelengkapan Bukti Fisik ({stats.uploadedCount} dari {stats.totalTarget} Indikator)
-              </span>
-              <span className="font-extrabold text-emerald-700">{stats.percentage}%</span>
-            </div>
-            <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-emerald-600 to-teal-500 rounded-full transition-all duration-500"
-                style={{ width: `${stats.percentage}%` }}
-              />
-            </div>
+          <div className="pt-2 pb-1 px-2 text-[10px] font-bold uppercase tracking-wider text-emerald-400/80">
+            Komponen & Indikator
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              onClick={() => setShowPrintModal(true)}
-              className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold flex items-center gap-2 transition"
-            >
-              <Printer className="w-4 h-4 text-slate-600" />
-              <span>Cetak Inventaris</span>
-            </button>
+          {activeComponents.map((comp) => {
+            const compDocs = documents.filter((d) => d.component_id === comp.id);
+            const isCompSelected = Number(selectedComponent) === comp.id;
+            const isExpanded = !!expandedMenus[comp.id];
+            const submenus = comp.submenus || [];
 
-            {role === 'admin' && (
-              <>
-                <button
-                  onClick={() => {
-                    setBulkComponentId(activeTab === 'all' ? 1 : Number(activeTab));
-                    setBulkFiles([]);
-                    setShowBulkModal(true);
-                  }}
-                  className="px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-sm font-semibold flex items-center gap-2 transition"
-                >
-                  <FolderPlus className="w-4 h-4" />
-                  <span>Unggah Banyak</span>
-                </button>
-                <button
-                  onClick={() => openAddModal(activeTab === 'all' ? 1 : Number(activeTab))}
-                  className="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold shadow-sm flex items-center gap-2 transition"
-                >
-                  <Upload className="w-4 h-4" />
-                  <span>Tambah Dokumen</span>
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* Tab Komponen & Pencarian */}
-        <div className="space-y-4">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
-              <button
-                onClick={() => setActiveTab('all')}
-                className={`px-4 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition ${
-                  activeTab === 'all'
-                    ? 'bg-emerald-800 text-white shadow-sm'
-                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                Semua Komponen ({stats.uploadedCount})
-              </button>
-
-              {activeComponents.map((comp) => {
-                const count = documents.filter((d) => d.component_id === comp.id).length;
-                const isSelected = String(activeTab) === String(comp.id);
-                return (
-                  <button
-                    key={comp.id}
-                    onClick={() => setActiveTab(comp.id)}
-                    className={`px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition flex items-center gap-2 ${
-                      isSelected
-                        ? 'bg-emerald-800 text-white shadow-sm'
-                        : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    <span>
-                      {comp.code}. {comp.name}
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-xs font-bold ${
-                        isSelected
-                          ? 'bg-emerald-950 text-amber-300'
-                          : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      {count}/{comp.targetCount}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="relative w-full md:w-72 shrink-0">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari kode (1.1) atau judul..."
-                className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 bg-white text-sm focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 outline-none"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Daftar Dokumen */}
-        {filteredDocuments.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center">
-            <FileText className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-            <h3 className="text-base font-bold text-slate-700">Belum ada dokumen ditemukan</h3>
-            <p className="text-sm text-slate-500 mt-1">
-              {role === 'admin'
-                ? 'Klik tombol "Tambah Dokumen" atau "Unggah Banyak" untuk mulai mengisi berkas.'
-                : 'Belum ada berkas bukti fisik pada kategori atau kata kunci ini.'}
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredDocuments.map((doc, idx) => {
-              const comp = activeComponents.find((c) => c.id === doc.component_id);
-              const isLink = doc.evidence_type === 'link';
-              return (
+            return (
+              <div key={comp.id} className="space-y-1">
                 <div
-                  key={doc.id}
-                  className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-4"
+                  onClick={() => handleSelectComponentMenu(comp.id)}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer transition ${
+                    isCompSelected && selectedSubmenu === 'ALL'
+                      ? 'bg-emerald-700 text-white shadow-sm'
+                      : isCompSelected
+                      ? 'bg-emerald-900 text-white'
+                      : 'text-emerald-100 hover:bg-emerald-900/60'
+                  }`}
                 >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-2.5">
-                      <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-extrabold">
-                        Indikator {doc.indicator_code}
-                      </span>
-                      <span className="text-xs font-medium text-slate-400">
-                        {doc.file_size}
-                      </span>
-                    </div>
-
-                    <h3 className="font-bold text-slate-800 text-base leading-snug line-clamp-2">
-                      {doc.title}
-                    </h3>
-                    <p className="text-xs text-slate-500 mt-1.5 line-clamp-1">
-                      {comp ? `${comp.code} — ${comp.name}` : `Komponen ${doc.component_id}`}
-                    </p>
+                  <div className="flex items-start gap-2 min-w-0 pr-1">
+                    <span className="px-1.5 py-0.5 bg-amber-400/20 text-amber-300 rounded text-[10px] font-bold shrink-0 mt-0.5">
+                      {comp.code}
+                    </span>
+                    <span className="leading-snug line-clamp-2">{comp.name}</span>
                   </div>
-
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                    {isLink ? (
-                      <a
-                        href={doc.file_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex-1 py-2 px-3 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-bold flex items-center justify-center gap-1.5 transition"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>Buka Tautan</span>
-                      </a>
-                    ) : (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[11px] text-emerald-300 font-medium">
+                      {compDocs.length}
+                    </span>
+                    {submenus.length > 0 && (
                       <button
-                        onClick={() => setViewerIndex(idx)}
-                        className="flex-1 py-2 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                        onClick={(e) => toggleMenuExpand(comp.id, e)}
+                        className="p-1 hover:bg-emerald-800 rounded text-emerald-300"
+                        title="Buka/Tutup Sub-menu"
                       >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>Lihat PDF</span>
+                        {isExpanded ? (
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        ) : (
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        )}
                       </button>
-                    )}
-
-                    {!isLink && (
-                      <a
-                        href={doc.file_url}
-                        download
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 transition"
-                        title="Unduh PDF"
-                      >
-                        <Download className="w-4 h-4" />
-                      </a>
-                    )}
-
-                    {role === 'admin' && (
-                      <>
-                        <button
-                          onClick={() => {
-                            setEditingDoc(doc);
-                            setFormData({
-                              component_id: doc.component_id,
-                              indicator_code: doc.indicator_code,
-                              title: doc.title,
-                              evidence_type: doc.evidence_type || 'pdf',
-                              external_url: doc.evidence_type === 'link' ? doc.file_url : '',
-                              file: null
-                            });
-                            setShowAddModal(true);
-                          }}
-                          className="p-2 rounded-xl border border-slate-200 hover:bg-amber-50 hover:text-amber-700 text-slate-600 transition"
-                          title="Edit Dokumen"
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => handleDeleteDocument(doc)}
-                          className="p-2 rounded-xl border border-slate-200 hover:bg-rose-50 hover:text-rose-600 text-slate-600 transition"
-                          title="Hapus Dokumen"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </>
                     )}
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </main>
 
-      {/* ========================================================================
-          MODAL 1: BUILT-IN PDF VIEWER DENGAN NAVIGASI SEBELUMNYA / BERIKUTNYA
-         ======================================================================== */}
-      {currentViewedDoc && (
-        <div
-          ref={viewerRef}
-          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex flex-col"
-        >
-          <div className="bg-slate-900 text-white px-4 py-3 flex items-center justify-between gap-3 border-b border-slate-800">
+                {/* Sub-Menu Indikator */}
+                {isExpanded && submenus.length > 0 && (
+                  <div className="ml-4 pl-2.5 border-l border-emerald-800 space-y-1 py-0.5">
+                    {submenus.map((sub) => {
+                      const subDocsCount = compDocs.filter(
+                        (d) => d.indicator_code.trim() === sub.code.trim()
+                      ).length;
+                      const isSubActive =
+                        isCompSelected && selectedSubmenu.trim() === sub.code.trim();
+
+                      return (
+                        <button
+                          key={sub.id || sub.code}
+                          onClick={() => handleSelectSubmenu(comp.id, sub.code)}
+                          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] text-left transition ${
+                            isSubActive
+                              ? 'bg-amber-400 text-emerald-950 font-bold shadow-xs'
+                              : 'text-emerald-200/90 hover:bg-emerald-900/60 hover:text-white'
+                          }`}
+                        >
+                          <span className="truncate pr-1">
+                            <span className="font-bold mr-1">{sub.code}</span>
+                            {sub.name}
+                          </span>
+                          {subDocsCount > 0 && (
+                            <span
+                              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold shrink-0 ${
+                                isSubActive
+                                  ? 'bg-emerald-950 text-amber-300'
+                                  : 'bg-emerald-800 text-emerald-200'
+                              }`}
+                            >
+                              {subDocsCount}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </nav>
+
+        {/* Footer Sidebar (Pengaturan & Keluar) */}
+        <div className="p-3 border-t border-emerald-900 space-y-2 bg-emerald-950">
+          {role === 'admin' && (
+            <button
+              onClick={() => {
+                setSettingsForm({
+                  ...settings,
+                  components: normalizeComponents(settings.components)
+                });
+                setSettingsTab('umum');
+                setShowSettingsModal(true);
+                setMobileSidebarOpen(false);
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 bg-emerald-900 hover:bg-emerald-800 text-emerald-100 rounded-xl text-xs font-semibold transition"
+            >
+              <Settings className="w-4 h-4 text-amber-300" />
+              Pengaturan & Kelola Menu
+            </button>
+          )}
+
+          <div className="flex items-center justify-between px-2 pt-1">
+            <span className="text-[11px] text-emerald-300 font-medium">
+              Akses: <strong className="text-white">{role === 'admin' ? 'Admin' : 'Pengawas'}</strong>
+            </span>
+            <button
+              onClick={() => setRole(null)}
+              className="flex items-center gap-1 px-2.5 py-1.5 bg-red-600/90 hover:bg-red-600 text-white rounded-lg text-xs font-semibold transition"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Keluar
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* AREA KONTEN UTAMA (KANAN) */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top Bar Mobile & Breadcrumb */}
+        <header className="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+          <div className="px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <span className="px-2.5 py-1 rounded-lg bg-emerald-600 text-xs font-extrabold shrink-0">
-                {currentViewedDoc.indicator_code}
-              </span>
-              <h3 className="font-bold text-sm sm:text-base truncate">
-                {currentViewedDoc.title}
-              </h3>
+              <button
+                onClick={() => setMobileSidebarOpen(true)}
+                className="lg:hidden p-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                  <span>E-PKKM</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                  <span className="font-semibold text-emerald-800 truncate">
+                    {activeCompObj ? `${activeCompObj.code}. ${activeCompObj.name}` : 'Semua Komponen'}
+                  </span>
+                </div>
+                <h2 className="text-sm sm:text-base font-bold text-slate-800 truncate">
+                  {activeSubObj
+                    ? `Indikator ${activeSubObj.code}: ${activeSubObj.name}`
+                    : activeCompObj
+                    ? activeCompObj.name
+                    : `Arsip Bukti Fisik ${settings.madrasah_name}`}
+                </h2>
+              </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
               <button
-                disabled={viewerIndex <= 0}
-                onClick={() => setViewerIndex((i) => Math.max(0, i - 1))}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-semibold flex items-center gap-1"
+                onClick={() => window.print()}
+                className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition"
               >
-                <ChevronLeft className="w-4 h-4" />
-                <span className="hidden sm:inline">Sebelumnya</span>
+                <Printer className="w-4 h-4" />
+                <span className="hidden sm:inline">Cetak Inventaris</span>
               </button>
 
-              <span className="text-xs text-slate-400 px-1">
-                {viewerIndex + 1} / {filteredDocuments.length}
-              </span>
+              {role === 'admin' && (
+                <>
+                  <button
+                    onClick={() => {
+                      setBulkQueue([]);
+                      setShowBulkModal(true);
+                    }}
+                    className="hidden sm:flex items-center gap-1.5 px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-semibold transition"
+                  >
+                    <UploadCloud className="w-4 h-4" />
+                    Unggah Massal
+                  </button>
+                  <button
+                    onClick={openAddModal}
+                    className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-800 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Tambah Bukti
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </header>
 
-              <button
-                disabled={viewerIndex >= filteredDocuments.length - 1}
-                onClick={() =>
-                  setViewerIndex((i) => Math.min(filteredDocuments.length - 1, i + 1))
-                }
-                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-semibold flex items-center gap-1"
-              >
-                <span className="hidden sm:inline">Berikutnya</span>
-                <ChevronRight className="w-4 h-4" />
-              </button>
+        {/* Header Khusus Saat Dicetak */}
+        <div className="hidden print-only p-6 border-b-2 border-slate-800 mb-4">
+          <div className="flex items-center justify-center gap-4">
+            {settings.logo_url && (
+              <img src={settings.logo_url} alt="Logo" className="w-16 h-16 object-contain" />
+            )}
+            <div className="text-center">
+              <h1 className="text-xl font-bold uppercase">
+                DAFTAR INVENTARIS BUKTI FISIK PKKM ({settings.mode === 'tahunan' ? 'TAHUNAN' : '4 TAHUNAN'})
+              </h1>
+              <h2 className="text-lg font-semibold">{settings.madrasah_name} — Tahun {settings.assessment_year}</h2>
+            </div>
+          </div>
+        </div>
 
-              <button
-                onClick={toggleFullscreen}
-                className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200"
-                title="Layar Penuh"
-              >
-                {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-              </button>
+        {/* Main Workspace */}
+        <main className="flex-1 p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-5">
+          {/* Ringkasan Progres & Pencarian */}
+          <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-xs border border-slate-200/80 no-print">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex-1">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-600 mb-1.5">
+                  <span className="flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    Kelengkapan Indikator ({completedIndicatorsCount} dari {totalTargetIndicators} Indikator)
+                  </span>
+                  <span className="text-emerald-800 font-bold">{progressPercentage}%</span>
+                </div>
+                <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-emerald-700 to-teal-500 rounded-full transition-all duration-500"
+                    style={{ width: `${progressPercentage}%` }}
+                  />
+                </div>
+              </div>
 
-              <a
-                href={currentViewedDoc.file_url}
-                download
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-bold flex items-center gap-1.5"
-              >
-                <Download className="w-4 h-4" />
-                <span className="hidden sm:inline">Unduh</span>
-              </a>
-
-              <button
-                onClick={() => {
-                  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-                  setIsFullscreen(false);
-                  setViewerIndex(null);
-                }}
-                className="p-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="relative w-full md:w-72">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari kode (1.1) atau judul..."
+                  className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                />
+              </div>
             </div>
           </div>
 
-          <div className="flex-1 bg-slate-800 flex items-center justify-center">
-            {currentViewedDoc.evidence_type === 'link' ? (
-              <div className="bg-white p-8 rounded-2xl text-center max-w-md space-y-4">
-                <LinkIcon className="w-12 h-12 text-sky-600 mx-auto" />
-                <h4 className="font-bold text-lg text-slate-800">
-                  Dokumen Berupa Tautan Eksternal
-                </h4>
-                <p className="text-sm text-slate-600">{currentViewedDoc.title}</p>
+          {/* Daftar Dokumen Bukti Fisik */}
+          {filteredDocuments.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center">
+              <FolderOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+              <h3 className="text-base font-bold text-slate-700">Belum Ada Dokumen Bukti Fisik</h3>
+              <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                {role === 'admin'
+                  ? 'Klik tombol "+ Tambah Bukti" atau "Unggah Massal" di pojok kanan atas untuk mulai mengarsipkan dokumen pada menu ini.'
+                  : 'Belum ada dokumen yang diunggah oleh operator madrasah pada bagian ini.'}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredDocuments.map((doc) => {
+                const comp = activeComponents.find((c) => c.id === doc.component_id);
+                return (
+                  <div
+                    key={doc.id}
+                    className="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 hover:border-emerald-300 transition flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div className="flex items-start gap-3.5">
+                      <div
+                        className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 font-bold text-xs ${
+                          doc.file_type === 'pdf'
+                            ? 'bg-red-50 text-red-700 border border-red-200'
+                            : 'bg-blue-50 text-blue-700 border border-blue-200'
+                        }`}
+                      >
+                        {doc.indicator_code}
+                      </div>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
+                          <span className="px-2 py-0.5 bg-emerald-50 text-emerald-800 text-[11px] font-semibold rounded-md">
+                            {comp ? `${comp.code} - ${comp.name}` : `Komponen ${doc.component_id}`}
+                          </span>
+                          <span className="text-[11px] text-slate-400 font-medium">
+                            {doc.file_type === 'pdf' ? '• Dokumen PDF' : '• Tautan Eksternal'}
+                          </span>
+                        </div>
+                        <h3 className="font-bold text-slate-800 text-sm sm:text-base leading-snug">
+                          {doc.title}
+                        </h3>
+                        {doc.notes && (
+                          <p className="text-xs text-slate-500 mt-1">{doc.notes}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 self-end sm:self-center shrink-0 no-print">
+                      <button
+                        onClick={() => setPreviewDoc(doc)}
+                        className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-xl text-xs font-semibold transition"
+                      >
+                        <Eye className="w-4 h-4" />
+                        Lihat Bukti
+                      </button>
+
+                      {role === 'admin' && (
+                        <>
+                          <button
+                            onClick={() => openEditModal(doc)}
+                            className="p-2 text-slate-500 hover:text-amber-700 hover:bg-amber-50 rounded-xl transition"
+                            title="Edit Dokumen"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteDocument(doc)}
+                            className="p-2 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-xl transition"
+                            title="Hapus Dokumen"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* ==================== MODAL PDF / LINK VIEWER ==================== */}
+      {previewDoc && (
+        <div className="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
+          <div className="bg-white rounded-2xl w-full max-w-5xl h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-5 py-3.5 bg-emerald-950 text-white flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="px-2.5 py-1 bg-amber-400 text-emerald-950 font-bold text-xs rounded-lg shrink-0">
+                  {previewDoc.indicator_code}
+                </span>
+                <h3 className="font-bold text-sm sm:text-base truncate">{previewDoc.title}</h3>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
                 <a
-                  href={currentViewedDoc.file_url}
+                  href={previewDoc.file_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-sky-600 text-white font-bold text-sm"
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-800 hover:bg-emerald-700 rounded-lg text-xs font-medium"
                 >
-                  <ExternalLink className="w-4 h-4" />
-                  Buka di Tab Baru
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Tab Baru
                 </a>
+                <button
+                  onClick={() => setPreviewDoc(null)}
+                  className="p-1.5 bg-white/10 hover:bg-white/20 rounded-lg transition"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
-            ) : (
-              <iframe
-                src={currentViewedDoc.file_url}
-                title={currentViewedDoc.title}
-                className="w-full h-full border-0"
-              />
-            )}
+            </div>
+
+            <div className="flex-1 bg-slate-100 relative">
+              {previewDoc.file_type === 'pdf' ? (
+                <iframe
+                  src={`${previewDoc.file_url}#toolbar=1`}
+                  title={previewDoc.title}
+                  className="w-full h-full border-0"
+                />
+              ) : (
+                <div className="h-full flex flex-col items-center justify-center p-6 text-center">
+                  <LinkIcon className="w-14 h-14 text-emerald-700 mb-4" />
+                  <h4 className="text-lg font-bold text-slate-800 mb-2">{previewDoc.title}</h4>
+                  <p className="text-sm text-slate-500 max-w-md mb-6">
+                    Dokumen ini tersimpan sebagai tautan eksternal (Google Drive / Video Dokumentasi).
+                  </p>
+                  <a
+                    href={previewDoc.file_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-6 py-3 bg-emerald-800 hover:bg-emerald-700 text-white font-semibold rounded-xl shadow-md flex items-center gap-2"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    Buka Tautan Dokumen Sekarang
+                  </a>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
 
-      {/* ========================================================================
-          MODAL 2: TAMBAH / EDIT DOKUMEN
-         ======================================================================== */}
-      {showAddModal && (
+      {/* ==================== MODAL TAMBAH / EDIT DOKUMEN ==================== */}
+      {showDocModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 bg-emerald-900 text-white flex items-center justify-between">
+          <div className="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 bg-emerald-950 text-white flex items-center justify-between">
               <h3 className="font-bold text-base">
-                {editingDoc ? 'Edit Dokumen PKKM' : 'Tambah Bukti Fisik PKKM'}
+                {editingDoc ? 'Edit Bukti Fisik PKKM' : 'Tambah Bukti Fisik PKKM'}
               </h3>
-              <button onClick={() => setShowAddModal(false)}>
+              <button onClick={() => setShowDocModal(false)} className="text-emerald-200 hover:text-white">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -902,15 +1179,16 @@ export default function App() {
             <form onSubmit={handleSaveDocument} className="p-6 space-y-4">
               <div className="grid grid-cols-3 gap-3">
                 <div className="col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Komponen Penilaian
-                  </label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Komponen Penilaian</label>
                   <select
-                    value={formData.component_id}
-                    onChange={(e) =>
-                      setFormData({ ...formData, component_id: Number(e.target.value) })
-                    }
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
+                    value={docForm.component_id}
+                    onChange={(e) => {
+                      const newCompId = Number(e.target.value);
+                      const compObj = activeComponents.find((c) => c.id === newCompId);
+                      const firstSub = compObj?.submenus?.[0]?.code || `${newCompId}.1`;
+                      setDocForm({ ...docForm, component_id: newCompId, indicator_code: firstSub });
+                    }}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs"
                   >
                     {activeComponents.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -919,113 +1197,119 @@ export default function App() {
                     ))}
                   </select>
                 </div>
-
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Kode Indikator
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.indicator_code}
-                    onChange={(e) =>
-                      setFormData({ ...formData, indicator_code: e.target.value })
-                    }
-                    placeholder="1.1"
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold"
-                    required
-                  />
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Kode Sub-Menu</label>
+                  <select
+                    value={docForm.indicator_code}
+                    onChange={(e) => setDocForm({ ...docForm, indicator_code: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold"
+                  >
+                    {(
+                      activeComponents.find((c) => c.id === Number(docForm.component_id))?.submenus || []
+                    ).map((sub) => (
+                      <option key={sub.id || sub.code} value={sub.code}>
+                        {sub.code} — {sub.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Judul Dokumen / Bukti Fisik
-                </label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Judul Dokumen / Bukti Fisik</label>
                 <input
                   type="text"
-                  value={formData.title}
-                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  placeholder="Contoh: Dokumen RKJM & RKT Madrasah 2026"
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
                   required
+                  value={docForm.title}
+                  onChange={(e) => setDocForm({ ...docForm, title: e.target.value })}
+                  placeholder="Contoh: Dokumen RKJM dan RKT MI Salafiyah Wareng"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Jenis Bukti Fisik
-                </label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Jenis Bukti Fisik</label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => setFormData({ ...formData, evidence_type: 'pdf' })}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold border ${
-                      formData.evidence_type === 'pdf'
+                    onClick={() => setDocForm({ ...docForm, file_type: 'pdf' })}
+                    className={`py-2 px-3 rounded-xl text-xs font-semibold border flex items-center justify-center gap-2 ${
+                      docForm.file_type === 'pdf'
                         ? 'bg-emerald-50 border-emerald-600 text-emerald-800'
-                        : 'border-slate-200 text-slate-600'
+                        : 'bg-white border-slate-200 text-slate-600'
                     }`}
                   >
-                    Unggah File PDF
+                    <FileText className="w-4 h-4" /> Unggah File PDF
                   </button>
                   <button
                     type="button"
-                    onClick={() => setFormData({ ...formData, evidence_type: 'link' })}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold border ${
-                      formData.evidence_type === 'link'
-                        ? 'bg-sky-50 border-sky-600 text-sky-800'
-                        : 'border-slate-200 text-slate-600'
+                    onClick={() => setDocForm({ ...docForm, file_type: 'link' })}
+                    className={`py-2 px-3 rounded-xl text-xs font-semibold border flex items-center justify-center gap-2 ${
+                      docForm.file_type === 'link'
+                        ? 'bg-emerald-50 border-emerald-600 text-emerald-800'
+                        : 'bg-white border-slate-200 text-slate-600'
                     }`}
                   >
-                    Tautan GDrive / Video
+                    <LinkIcon className="w-4 h-4" /> Tautan GDrive / Video
                   </button>
                 </div>
               </div>
 
-              {formData.evidence_type === 'pdf' ? (
+              {docForm.file_type === 'pdf' ? (
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Pilih File PDF (Maks. 20 MB)
                   </label>
                   <input
                     type="file"
                     accept="application/pdf"
-                    onChange={(e) =>
-                      setFormData({ ...formData, file: e.target.files?.[0] || null })
-                    }
-                    className="w-full text-sm file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100"
+                    onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                    className="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-800 file:text-white hover:file:bg-emerald-700"
                   />
+                  {editingDoc && !selectedFile && (
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      File saat ini: <span className="font-medium">{editingDoc.file_name || 'Dokumen PDF tersimpan'}</span>
+                    </p>
+                  )}
                 </div>
               ) : (
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    URL Google Drive / YouTube
-                  </label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">URL / Tautan Google Drive</label>
                   <input
                     type="url"
-                    value={formData.external_url}
-                    onChange={(e) =>
-                      setFormData({ ...formData, external_url: e.target.value })
-                    }
+                    value={docForm.file_url}
+                    onChange={(e) => setDocForm({ ...docForm, file_url: e.target.value })}
                     placeholder="https://drive.google.com/..."
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs"
                   />
                 </div>
               )}
 
-              <div className="pt-3 flex justify-end gap-2">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Keterangan Tambahan (Opsional)</label>
+                <input
+                  type="text"
+                  value={docForm.notes}
+                  onChange={(e) => setDocForm({ ...docForm, notes: e.target.value })}
+                  placeholder="Contoh: SK Kepala Madrasah Tahun 2026"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs"
+                />
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
+                  onClick={() => setShowDocModal(false)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting}
-                  className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold"
+                  disabled={isSaving}
+                  className="px-5 py-2 bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm"
                 >
-                  {submitting ? 'Menyimpan...' : 'Simpan Dokumen'}
+                  {isSaving ? 'Menyimpan...' : 'Simpan Dokumen'}
                 </button>
               </div>
             </form>
@@ -1033,28 +1317,24 @@ export default function App() {
         </div>
       )}
 
-      {/* ========================================================================
-          MODAL 3: UNGGAH BANYAK PDF SEKALIGUS (BULK UPLOAD)
-         ======================================================================== */}
+      {/* ==================== MODAL UNGGAH MASSAL (BULK UPLOAD) ==================== */}
       {showBulkModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 bg-emerald-900 text-white flex items-center justify-between">
-              <h3 className="font-bold text-base">Unggah Banyak File PDF Sekaligus</h3>
-              <button onClick={() => setShowBulkModal(false)}>
+          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 bg-emerald-950 text-white flex items-center justify-between">
+              <h3 className="font-bold text-base">Unggah Massal File PDF</h3>
+              <button onClick={() => setShowBulkModal(false)} className="text-emerald-200 hover:text-white">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleBulkUpload} className="p-6 space-y-4">
+            <div className="p-6 overflow-y-auto space-y-4 flex-1">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Tujuan Komponen Penilaian
-                </label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Target Komponen Penilaian</label>
                 <select
                   value={bulkComponentId}
                   onChange={(e) => setBulkComponentId(Number(e.target.value))}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs"
                 >
                   {activeComponents.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -1064,329 +1344,371 @@ export default function App() {
                 </select>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Pilih Beberapa File PDF (Nama file otomatis menjadi judul)
-                </label>
+              <div className="border-2 border-dashed border-emerald-300 bg-emerald-50/50 rounded-2xl p-6 text-center">
+                <UploadCloud className="w-10 h-10 text-emerald-700 mx-auto mb-2" />
+                <p className="text-xs text-slate-600 mb-3">
+                  Pilih banyak file PDF sekaligus. Gunakan awalan kode (misal: <b>1.1 RKJM.pdf</b>) agar kode sub-menu terisi otomatis.
+                </p>
                 <input
                   type="file"
                   multiple
                   accept="application/pdf"
-                  onChange={(e) => setBulkFiles(Array.from(e.target.files || []))}
-                  className="w-full text-sm file:mr-3 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-emerald-700"
-                  required
+                  onChange={handleBulkFileSelect}
+                  className="text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-800 file:text-white"
                 />
-                {bulkFiles.length > 0 && (
-                  <p className="text-xs text-emerald-700 font-semibold mt-2">
-                    {bulkFiles.length} file PDF siap diunggah.
-                  </p>
-                )}
               </div>
 
-              <div className="pt-3 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowBulkModal(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting || bulkFiles.length === 0}
-                  className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold"
-                >
-                  {submitting ? 'Mengunggah...' : `Unggah ${bulkFiles.length} File`}
-                </button>
-              </div>
-            </form>
+              {bulkQueue.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-slate-700">Daftar Antrean ({bulkQueue.length} File):</p>
+                  {bulkQueue.map((item, index) => (
+                    <div key={item.id} className="flex items-center gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+                      <input
+                        type="text"
+                        value={item.indicator_code}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setBulkQueue((prev) =>
+                            prev.map((q, idx) => (idx === index ? { ...q, indicator_code: val } : q))
+                          );
+                        }}
+                        className="w-16 px-2 py-1 border border-slate-300 rounded-lg font-bold text-center"
+                      />
+                      <input
+                        type="text"
+                        value={item.title}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setBulkQueue((prev) =>
+                            prev.map((q, idx) => (idx === index ? { ...q, title: val } : q))
+                          );
+                        }}
+                        className="flex-1 px-2 py-1 border border-slate-300 rounded-lg"
+                      />
+                      <span className="px-2 py-1 rounded-md font-semibold text-[11px]">
+                        {item.status === 'pending' && 'Siap'}
+                        {item.status === 'uploading' && 'Mengunggah...'}
+                        {item.status === 'done' && <span className="text-emerald-700">Selesai</span>}
+                        {item.status === 'error' && <span className="text-red-600">Gagal</span>}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+              <button
+                onClick={() => setShowBulkModal(false)}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-200 rounded-xl"
+              >
+                Tutup
+              </button>
+              <button
+                onClick={handleBulkUploadSubmit}
+                disabled={isBulkUploading || bulkQueue.length === 0}
+                className="px-5 py-2 bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold rounded-xl"
+              >
+                {isBulkUploading ? 'Sedang Mengunggah...' : 'Mulai Unggah Semua'}
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* ========================================================================
-          MODAL 4: PENGATURAN PIN, MODE TAHUNAN/4 TAHUNAN, & KOMPONEN
-         ======================================================================== */}
-      {showSettingsModal && settingsDraft && (
+      {/* ==================== MODAL PENGATURAN, LOGO & KELOLA MENU ==================== */}
+      {showSettingsModal && settingsForm && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 bg-emerald-900 text-white flex items-center justify-between">
-              <h3 className="font-bold text-base">Pengaturan Sistem & Keamanan PIN</h3>
-              <button onClick={() => setShowSettingsModal(false)}>
+          <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 bg-emerald-950 text-white flex items-center justify-between">
+              <h3 className="font-bold text-base">Pengaturan Madrasah, Logo & Menu Sidebar</h3>
+              <button onClick={() => setShowSettingsModal(false)} className="text-emerald-200 hover:text-white">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveSettings} className="p-6 overflow-y-auto space-y-5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Nama Madrasah
-                  </label>
-                  <input
-                    type="text"
-                    value={settingsDraft.madrasah_name}
-                    onChange={(e) =>
-                      setSettingsDraft({ ...settingsDraft, madrasah_name: e.target.value })
-                    }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Tahun Penilaian
-                  </label>
-                  <input
-                    type="text"
-                    value={settingsDraft.assessment_year}
-                    onChange={(e) =>
-                      setSettingsDraft({ ...settingsDraft, assessment_year: e.target.value })
-                    }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                  />
-                </div>
-              </div>
+            {/* Tab Navigasi Pengaturan */}
+            <div className="flex border-b border-slate-200 bg-slate-50 px-6 gap-4">
+              <button
+                type="button"
+                onClick={() => setSettingsTab('umum')}
+                className={`py-3 text-xs font-bold border-b-2 transition ${
+                  settingsTab === 'umum'
+                    ? 'border-emerald-700 text-emerald-800'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                1. Identitas & Logo Madrasah
+              </button>
+              <button
+                type="button"
+                onClick={() => setSettingsTab('menu')}
+                className={`py-3 text-xs font-bold border-b-2 transition ${
+                  settingsTab === 'menu'
+                    ? 'border-emerald-700 text-emerald-800'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                2. Kelola Menu & Sub-Menu Kiri
+              </button>
+              <button
+                type="button"
+                onClick={() => setSettingsTab('keamanan')}
+                className={`py-3 text-xs font-bold border-b-2 transition ${
+                  settingsTab === 'keamanan'
+                    ? 'border-emerald-700 text-emerald-800'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                3. Mode & PIN Akses
+              </button>
+            </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Jenis Instrumen Penilaian
-                </label>
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setSettingsDraft({ ...settingsDraft, mode: 'tahunan' })}
-                    className={`p-3 rounded-xl border text-left ${
-                      settingsDraft.mode === 'tahunan'
-                        ? 'bg-emerald-50 border-emerald-600 text-emerald-900'
-                        : 'border-slate-200'
-                    }`}
-                  >
-                    <div className="font-bold text-sm">PKKM Tahunan</div>
-                    <div className="text-xs text-slate-500">4 Komponen Penilaian Utama</div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSettingsDraft({ ...settingsDraft, mode: 'empat_tahunan' })
-                    }
-                    className={`p-3 rounded-xl border text-left ${
-                      settingsDraft.mode === 'empat_tahunan'
-                        ? 'bg-emerald-50 border-emerald-600 text-emerald-900'
-                        : 'border-slate-200'
-                    }`}
-                  >
-                    <div className="font-bold text-sm">PKKM 4 Tahunan</div>
-                    <div className="text-xs text-slate-500">5 Komponen (+ Hasil Kinerja)</div>
-                  </button>
-                </div>
-              </div>
+            <form onSubmit={handleSaveSettings} className="flex-1 flex flex-col overflow-hidden">
+              <div className="p-6 overflow-y-auto space-y-5 flex-1">
+                {/* TAB 1: IDENTITAS & LOGO */}
+                {settingsTab === 'umum' && (
+                  <div className="space-y-5">
+                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col sm:flex-row items-center gap-4">
+                      <div className="w-20 h-20 rounded-2xl bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                        {settingsForm.logo_url ? (
+                          <img
+                            src={settingsForm.logo_url}
+                            alt="Preview Logo"
+                            className="w-full h-full object-contain p-1.5"
+                          />
+                        ) : (
+                          <ImageIcon className="w-8 h-8 text-slate-300" />
+                        )}
+                      </div>
+                      <div className="flex-1 text-center sm:text-left space-y-2">
+                        <h4 className="text-xs font-bold text-slate-800">Logo Resmi Madrasah</h4>
+                        <p className="text-[11px] text-slate-500">
+                          Format PNG (transparan) atau JPG. Logo akan muncul di Halaman Login, Sidebar Kiri, dan Laporan Cetak.
+                        </p>
+                        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                          <label className="px-3.5 py-1.5 bg-emerald-800 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold cursor-pointer">
+                            {logoUploading ? 'Mengunggah Logo...' : 'Pilih Gambar Logo'}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={handleLogoUpload}
+                              className="hidden"
+                            />
+                          </label>
+                          {settingsForm.logo_url && (
+                            <button
+                              type="button"
+                              onClick={() => setSettingsForm({ ...settingsForm, logo_url: '' })}
+                              className="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 rounded-xl text-xs font-semibold"
+                            >
+                              Hapus Logo
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
 
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                <h4 className="font-bold text-xs uppercase tracking-wider text-slate-600">
-                  Pengaturan PIN Akses
-                </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      PIN Admin (Operator)
-                    </label>
-                    <input
-                      type="text"
-                      value={settingsDraft.admin_pin}
-                      onChange={(e) =>
-                        setSettingsDraft({ ...settingsDraft, admin_pin: e.target.value })
-                      }
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      PIN Pengawas Madrasah
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={settingsDraft.supervisor_pin}
-                        onChange={(e) =>
-                          setSettingsDraft({
-                            ...settingsDraft,
-                            supervisor_pin: e.target.value
-                          })
-                        }
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold"
-                        required
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSettingsDraft({
-                            ...settingsDraft,
-                            supervisor_pin: String(Math.floor(100000 + Math.random() * 900000))
-                          })
-                        }
-                        className="px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold flex items-center gap-1"
-                        title="Acak PIN Baru"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" />
-                      </button>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Madrasah</label>
+                        <input
+                          type="text"
+                          value={settingsForm.madrasah_name}
+                          onChange={(e) => setSettingsForm({ ...settingsForm, madrasah_name: e.target.value })}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Tahun Penilaian</label>
+                        <input
+                          type="text"
+                          value={settingsForm.assessment_year}
+                          onChange={(e) => setSettingsForm({ ...settingsForm, assessment_year: e.target.value })}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold"
+                        />
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
 
-                <label className="flex items-center gap-2.5 pt-1 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={settingsDraft.supervisor_active}
-                    onChange={(e) =>
-                      setSettingsDraft({
-                        ...settingsDraft,
-                        supervisor_active: e.target.checked
-                      })
-                    }
-                    className="w-4 h-4 rounded text-emerald-600"
-                  />
-                  <span className="text-xs font-semibold text-slate-700">
-                    Aktifkan Akses Masuk untuk Pengawas (Matikan setelah penilaian selesai)
-                  </span>
-                </label>
-              </div>
+                {/* TAB 2: KELOLA MENU & SUB-MENU KIRI */}
+                {settingsTab === 'menu' && (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs text-slate-600">
+                        Tambah, ubah nama, atau hapus menu utama beserta sub-menu indikator yang tampil di sidebar kiri.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleAddMainMenu}
+                        className="flex items-center gap-1.5 px-3 py-2 bg-emerald-800 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shrink-0"
+                      >
+                        <FolderPlus className="w-4 h-4" />
+                        Tambah Menu Utama
+                      </button>
+                    </div>
 
-              <div className="space-y-2">
-                <h4 className="font-bold text-xs uppercase tracking-wider text-slate-600">
-                  Kustomisasi Nama Komponen & Target Jumlah Indikator
-                </h4>
-                {settingsDraft.components.map((comp, idx) => (
-                  <div key={comp.id} className="flex items-center gap-2">
-                    <span className="text-xs font-bold w-8 text-slate-500">{comp.code}</span>
-                    <input
-                      type="text"
-                      value={comp.name}
-                      onChange={(e) => {
-                        const updated = [...settingsDraft.components];
-                        updated[idx].name = e.target.value;
-                        setSettingsDraft({ ...settingsDraft, components: updated });
-                      }}
-                      className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
-                    />
-                    <input
-                      type="number"
-                      min={1}
-                      max={50}
-                      value={comp.targetCount}
-                      onChange={(e) => {
-                        const updated = [...settingsDraft.components];
-                        updated[idx].targetCount = Number(e.target.value);
-                        setSettingsDraft({ ...settingsDraft, components: updated });
-                      }}
-                      className="w-16 px-2 py-1.5 rounded-lg border border-slate-300 text-xs text-center"
-                      title="Target Berkas"
-                    />
+                    <div className="space-y-4">
+                      {settingsForm.components.map((comp, compIdx) => (
+                        <div key={comp.id} className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={comp.code}
+                              onChange={(e) => handleUpdateMainMenu(comp.id, 'code', e.target.value)}
+                              className="w-16 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-center text-emerald-800"
+                              placeholder="Kode"
+                            />
+                            <input
+                              type="text"
+                              value={comp.name}
+                              onChange={(e) => handleUpdateMainMenu(comp.id, 'name', e.target.value)}
+                              className="flex-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold"
+                              placeholder="Nama Menu Komponen"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleAddSubmenu(comp.id, compIdx)}
+                              className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 rounded-lg text-[11px] font-semibold"
+                              title="Tambah Sub-Menu Indikator"
+                            >
+                              <ListPlus className="w-3.5 h-3.5" />
+                              + Sub-Menu
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveMainMenu(comp.id)}
+                              className="p-1.5 text-red-600 hover:bg-red-100 rounded-lg"
+                              title="Hapus Menu Utama"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          {/* Daftar Sub-menu */}
+                          <div className="pl-4 border-l-2 border-emerald-200 space-y-2">
+                            {(comp.submenus || []).map((sub) => (
+                              <div key={sub.id || sub.code} className="flex items-center gap-2">
+                                <input
+                                  type="text"
+                                  value={sub.code}
+                                  onChange={(e) => handleUpdateSubmenu(comp.id, sub.id, 'code', e.target.value)}
+                                  className="w-16 px-2 py-1 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-center"
+                                  placeholder="1.1"
+                                />
+                                <input
+                                  type="text"
+                                  value={sub.name}
+                                  onChange={(e) => handleUpdateSubmenu(comp.id, sub.id, 'name', e.target.value)}
+                                  className="flex-1 px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-[11px]"
+                                  placeholder="Nama Indikator / Sub-Menu"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveSubmenu(comp.id, sub.id)}
+                                  className="p-1 text-slate-400 hover:text-red-600 rounded"
+                                  title="Hapus Sub-Menu"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                ))}
+                )}
+
+                {/* TAB 3: MODE PENILAIAN & PIN AKSES */}
+                {settingsTab === 'keamanan' && (
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Mode Penilaian PKKM</label>
+                      <div className="grid grid-cols-2 gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setSettingsForm({ ...settingsForm, mode: 'tahunan' })}
+                          className={`p-3 rounded-xl border text-left transition ${
+                            settingsForm.mode === 'tahunan'
+                              ? 'bg-emerald-50 border-emerald-600 text-emerald-900'
+                              : 'bg-white border-slate-200 text-slate-600'
+                          }`}
+                        >
+                          <div className="font-bold text-xs">PKKM Tahunan</div>
+                          <div className="text-[11px] opacity-80 mt-0.5">Menampilkan 4 menu komponen pertama</div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSettingsForm({ ...settingsForm, mode: 'empat_tahunan' })}
+                          className={`p-3 rounded-xl border text-left transition ${
+                            settingsForm.mode === 'empat_tahunan'
+                              ? 'bg-emerald-50 border-emerald-600 text-emerald-900'
+                              : 'bg-white border-slate-200 text-slate-600'
+                          }`}
+                        >
+                          <div className="font-bold text-xs">PKKM 4 Tahunan</div>
+                          <div className="text-[11px] opacity-80 mt-0.5">Menampilkan seluruh menu komponen</div>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">PIN Admin Madrasah</label>
+                        <input
+                          type="text"
+                          value={settingsForm.admin_pin}
+                          onChange={(e) => setSettingsForm({ ...settingsForm, admin_pin: e.target.value })}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">PIN Pengawas</label>
+                        <input
+                          type="text"
+                          value={settingsForm.supervisor_pin}
+                          onChange={(e) => setSettingsForm({ ...settingsForm, supervisor_pin: e.target.value })}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200">
+                      <div>
+                        <div className="text-xs font-bold text-slate-700">Aktifkan Akses Pengawas</div>
+                        <div className="text-[11px] text-slate-500">Izinkan Pengawas login menggunakan PIN Pengawas</div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={settingsForm.supervisor_active}
+                        onChange={(e) => setSettingsForm({ ...settingsForm, supervisor_active: e.target.checked })}
+                        className="w-4 h-4 accent-emerald-700"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
-              <div className="pt-3 flex justify-end gap-2 border-t">
+              <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowSettingsModal(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-200 rounded-xl"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting}
-                  className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold"
+                  disabled={isSaving}
+                  className="px-5 py-2 bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm flex items-center gap-1.5"
                 >
-                  {submitting ? 'Menyimpan...' : 'Simpan Pengaturan'}
+                  <Save className="w-4 h-4" />
+                  {isSaving ? 'Menyimpan...' : 'Simpan Semua Perubahan'}
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================
-          MODAL 5: CETAK DAFTAR INVENTARIS BUKTI FISIK
-         ======================================================================== */}
-      {showPrintModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 bg-slate-800 text-white flex items-center justify-between no-print">
-              <h3 className="font-bold text-base">Pratinjau Cetak Daftar Inventaris PKKM</h3>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => window.print()}
-                  className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-bold flex items-center gap-1.5"
-                >
-                  <Printer className="w-4 h-4" />
-                  Cetak / Simpan PDF
-                </button>
-                <button onClick={() => setShowPrintModal(false)}>
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            <div id="printable-inventory" className="p-8 overflow-y-auto text-slate-900 space-y-6">
-              <div className="text-center border-b-2 border-slate-900 pb-4">
-                <h2 className="text-lg font-extrabold uppercase">
-                  Daftar Inventaris Bukti Fisik Digital (E-PKKM)
-                </h2>
-                <p className="text-base font-bold uppercase">{settings.madrasah_name}</p>
-                <p className="text-xs text-slate-600 mt-1">
-                  Jenis Penilaian: {settings.mode === 'tahunan' ? 'PKKM Tahunan' : 'PKKM 4 Tahunan'} | Tahun {settings.assessment_year}
-                </p>
-              </div>
-
-              <table className="w-full border-collapse border border-slate-400 text-xs">
-                <thead>
-                  <tr className="bg-slate-100">
-                    <th className="border border-slate-400 px-2.5 py-2 text-center w-12">No</th>
-                    <th className="border border-slate-400 px-2.5 py-2 text-center w-20">Indikator</th>
-                    <th className="border border-slate-400 px-3 py-2 text-left">Nama Dokumen / Bukti Fisik</th>
-                    <th className="border border-slate-400 px-2.5 py-2 text-center w-24">Format</th>
-                    <th className="border border-slate-400 px-2.5 py-2 text-center w-20">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {documents
-                    .filter((d) => activeComponents.some((c) => c.id === d.component_id))
-                    .sort(compareIndicator)
-                    .map((doc, idx) => (
-                      <tr key={doc.id}>
-                        <td className="border border-slate-400 px-2.5 py-1.5 text-center">{idx + 1}</td>
-                        <td className="border border-slate-400 px-2.5 py-1.5 text-center font-bold">
-                          {doc.indicator_code}
-                        </td>
-                        <td className="border border-slate-400 px-3 py-1.5">{doc.title}</td>
-                        <td className="border border-slate-400 px-2.5 py-1.5 text-center uppercase">
-                          {doc.evidence_type}
-                        </td>
-                        <td className="border border-slate-400 px-2.5 py-1.5 text-center font-bold">
-                          Ada
-                        </td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-
-              <div className="grid grid-cols-2 gap-8 pt-6 text-xs text-center">
-                <div>
-                  <p>Mengetahui,</p>
-                  <p className="font-bold">Pengawas Madrasah</p>
-                  <div className="h-16" />
-                  <p className="font-bold underline">( ................................................ )</p>
-                </div>
-                <div>
-                  <p>Wareng, ............................ {settings.assessment_year}</p>
-                  <p className="font-bold">Kepala {settings.madrasah_name}</p>
-                  <div className="h-16" />
-                  <p className="font-bold underline">( ................................................ )</p>
-                </div>
-              </div>
-            </div>
           </div>
         </div>
       )}
