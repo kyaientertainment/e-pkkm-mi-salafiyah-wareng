@@ -1133,30 +1133,54 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex-1 bg-slate-100 relative">
-              {previewDoc.file_type === 'pdf' ? (
-                <iframe
-                  src={`${previewDoc.file_url}#toolbar=1`}
-                  title={previewDoc.title}
-                  className="w-full h-full border-0"
-                />
-              ) : (
-                <div className="h-full flex flex-col items-center justify-center p-6 text-center">
-                  <LinkIcon className="w-14 h-14 text-emerald-700 mb-4" />
-                  <h4 className="text-lg font-bold text-slate-800 mb-2">{previewDoc.title}</h4>
-                  <p className="text-sm text-slate-500 max-w-md mb-6">
-                    Dokumen ini tersimpan sebagai tautan eksternal (Google Drive / Video Dokumentasi).
-                  </p>
-                  <a
-                    href={previewDoc.file_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-6 py-3 bg-emerald-800 hover:bg-emerald-700 text-white font-semibold rounded-xl shadow-md flex items-center gap-2"
-                  >
-                    <ExternalLink className="w-4 h-4" />
-                    Buka Tautan Dokumen Sekarang
-                  </a>
-                </div>
+           <div className="flex-1 bg-slate-100 relative">
+              {(() => {
+                const rawUrl = previewDoc.file_url || '';
+                const gdriveMatch = rawUrl.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+                const gdriveOpenMatch = rawUrl.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/);
+                const fileId = gdriveMatch?.[1] || gdriveOpenMatch?.[1];
+
+                if (previewDoc.file_type === 'pdf') {
+                  return (
+                    <iframe
+                      src={`${rawUrl}#toolbar=1`}
+                      title={previewDoc.title}
+                      className="w-full h-full border-0"
+                    />
+                  );
+                }
+
+                if (fileId) {
+                  return (
+                    <iframe
+                      src={`https://drive.google.com/file/d/${fileId}/preview`}
+                      title={previewDoc.title}
+                      className="w-full h-full border-0"
+                      allow="autoplay"
+                    />
+                  );
+                }
+
+                return (
+                  <div className="h-full flex flex-col items-center justify-center p-6 text-center">
+                    <LinkIcon className="w-14 h-14 text-emerald-700 mb-4" />
+                    <h4 className="text-lg font-bold text-slate-800 mb-2">{previewDoc.title}</h4>
+                    <p className="text-sm text-slate-500 max-w-md mb-6">
+                      Tautan eksternal ini tidak mendukung tampilan langsung di dalam layar.
+                    </p>
+                    <a
+                      href={rawUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-6 py-3 bg-emerald-800 hover:bg-emerald-700 text-white font-semibold rounded-xl shadow-md flex items-center gap-2"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      Buka Tautan Dokumen Sekarang
+                    </a>
+                  </div>
+                );
+              })()}
+            </div>
               )}
             </div>
           </div>
