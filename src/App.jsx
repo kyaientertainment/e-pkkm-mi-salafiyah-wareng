@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  BookOpen, Lock, LogOut, Settings, Upload, FileText, ExternalLink,
+  BookOpen, Lock, LogOut, Settings, FileText, ExternalLink,
   Trash2, Edit3, Plus, Search, CheckCircle2, AlertCircle, Printer,
   ChevronRight, ChevronDown, FolderOpen, Link as LinkIcon, Eye, X,
-  Save, Shield, Calendar, Layers, UploadCloud, CheckSquare, Square,
+  Save, Shield, Layers, UploadCloud,
   Menu, Image as ImageIcon, FolderPlus, ListPlus
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
@@ -1055,7 +1055,7 @@ export default function App() {
                             {comp ? `${comp.code} - ${comp.name}` : `Komponen ${doc.component_id}`}
                           </span>
                           <span className="text-[11px] text-slate-400 font-medium">
-                            {doc.file_type === 'pdf' ? '• Dokumen PDF' : '• Tautan Eksternal'}
+                            {doc.file_type === 'pdf' ? '• Dokumen PDF' : '• Google Drive / Tautan'}
                           </span>
                         </div>
                         <h3 className="font-bold text-slate-800 text-sm sm:text-base leading-snug">
@@ -1103,7 +1103,7 @@ export default function App() {
         </main>
       </div>
 
-      {/* ==================== MODAL PDF / LINK VIEWER ==================== */}
+      {/* ==================== MODAL PDF / GOOGLE DRIVE VIEWER ==================== */}
       {previewDoc && (
         <div className="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
           <div className="bg-white rounded-2xl w-full max-w-5xl h-[90vh] flex flex-col overflow-hidden shadow-2xl">
@@ -1133,7 +1133,7 @@ export default function App() {
               </div>
             </div>
 
-           <div className="flex-1 bg-slate-100 relative">
+            <div className="flex-1 bg-slate-100 relative">
               {(() => {
                 const rawUrl = previewDoc.file_url || '';
                 const gdriveMatch = rawUrl.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
@@ -1180,8 +1180,6 @@ export default function App() {
                   </div>
                 );
               })()}
-            </div>
-              )}
             </div>
           </div>
         </div>
@@ -1303,9 +1301,12 @@ export default function App() {
                     type="url"
                     value={docForm.file_url}
                     onChange={(e) => setDocForm({ ...docForm, file_url: e.target.value })}
-                    placeholder="https://drive.google.com/..."
+                    placeholder="https://drive.google.com/file/d/.../view"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs"
                   />
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Pastikan izin Google Drive diatur ke <b>Siapa saja yang memiliki link</b> agar tampil langsung di layar.
+                  </p>
                 </div>
               )}
 
