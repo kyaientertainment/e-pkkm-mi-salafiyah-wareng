@@ -3,7 +3,7 @@ import {
   BookOpen, Lock, LogOut, Settings, FileText, ExternalLink,
   Trash2, Edit3, Plus, Search, CheckCircle2, AlertCircle, Printer,
   ChevronRight, ChevronDown, FolderOpen, Link as LinkIcon, Eye, X,
-  Save, Shield, Layers, UploadCloud,
+  Save, Shield, Layers, UploadCloud, Download, MessageSquare,
   Menu, Image as ImageIcon, FolderPlus, ListPlus, CornerDownRight
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
@@ -76,6 +76,13 @@ const DEFAULT_COMPONENTS = [
   }
 ];
 
+const SCORE_LABELS = {
+  1: '1 — Kurang',
+  2: '2 — Cukup',
+  3: '3 — Baik',
+  4: '4 — Sangat Baik'
+};
+
 const normalizeComponents = (rawComponents) => {
   if (!Array.isArray(rawComponents) || rawComponents.length === 0) return DEFAULT_COMPONENTS;
   return rawComponents.map((comp, idx) => {
@@ -104,7 +111,6 @@ const normalizeComponents = (rawComponents) => {
   });
 };
 
-// Helper daftar opsi kode untuk form tambah/edit dokumen
 const getFlattenedCodeOptions = (comp) => {
   if (!comp || !Array.isArray(comp.submenus)) return [];
   const options = [];
@@ -141,7 +147,7 @@ export default function App() {
   // Dokumen PKKM
   const [documents, setDocuments] = useState([]);
 
-  // Navigasi Sidebar & Filter (3 Tingkat: Component -> Submenu -> Sub-submenu)
+  // Navigasi Sidebar & Filter (3 Tingkat)
   const [selectedComponent, setSelectedComponent] = useState('ALL');
   const [selectedSubmenu, setSelectedSubmenu] = useState('ALL');
   const [selectedLevel, setSelectedLevel] = useState('ALL'); // 'ALL' | 'COMP' | 'SUB' | 'ITEM'
@@ -155,8 +161,13 @@ export default function App() {
   const [editingDoc, setEditingDoc] = useState(null);
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
-  const [settingsTab, setSettingsTab] = useState('umum'); // 'umum' | 'menu' | 'keamanan'
+  const [settingsTab, setSettingsTab] = useState('umum');
   const [previewDoc, setPreviewDoc] = useState(null);
+
+  // Modal Evaluasi Pengawas
+  const [evalDoc, setEvalDoc] = useState(null);
+  const [evalForm, setEvalForm] = useState({ supervisor_score: '', supervisor_notes: '' });
+  const [isSavingEval, setIsSavingEval] = useState(false);
 
   // Form Single Upload / Edit
   const [docForm, setDocForm] = useState({
@@ -180,7 +191,6 @@ export default function App() {
   const [settingsForm, setSettingsForm] = useState(null);
   const [logoUploading, setLogoUploading] = useState(false);
 
-  // Fetch initial data
   useEffect(() => {
     fetchInitialData();
   }, []);
@@ -220,13 +230,11 @@ export default function App() {
     }
   };
 
-  // Komponen aktif sesuai mode
   const activeComponents = useMemo(() => {
     const allComps = normalizeComponents(settings.components);
     return settings.mode === 'tahunan' ? allComps.slice(0, 4) : allComps;
   }, [settings.components, settings.mode]);
 
-  // Hitung target indikator/butir bukti
   const totalTargetIndicators = useMemo(() => {
     return activeComponents.reduce((sum, c) => {
       const subs = c.submenus || [];
@@ -252,7 +260,6 @@ export default function App() {
     ? Math.min(100, Math.round((completedIndicatorsCount / totalTargetIndicators) * 100))
     : 0;
 
-  // Filter Dokumen
   const filteredDocuments = useMemo(() => {
     const activeIds = new Set(activeComponents.map((c) => c.id));
     return documents.filter((doc) => {
@@ -264,7 +271,6 @@ export default function App() {
         const docCode = doc.indicator_code.trim();
         const selCode = selectedSubmenu.trim();
         if (selectedLevel === 'SUB') {
-          // Tampilkan dokumen di sub-menu ini DAN dokumen di sub-sub-menu di bawahnya (misal 1.1 & 1.1.1)
           const isMatch = docCode === selCode || docCode.startsWith(`${selCode}.`);
           if (!isMatch) return false;
         } else {
@@ -276,12 +282,101 @@ export default function App() {
         return (
           doc.title.toLowerCase().includes(q) ||
           doc.indicator_code.toLowerCase().includes(q) ||
-          (doc.notes && doc.notes.toLowerCase().includes(q))
+          (doc.notes && doc.notes.toLowerCase().includes(q)) ||
+          (doc.supervisor_notes && doc.supervisor_notes.toLowerCase().includes(q))
         );
       }
       return true;
     });
   }, [documents, activeComponents, selectedComponent, selectedSubmenu, selectedLevel, searchQuery]);
+
+  // ==================== FITUR EKSPOR EXCEL / CSV ====================
+  const handleExportCSV = () => {
+    if (filteredDocuments.length === 0) {
+      alert('Tidak ada dokumen untuk diekspor pada tampilan saat ini.');
+      return;
+    }
+
+    const headers = [
+      'No',
+      'Komponen',
+      'Kode Indikator',
+      'Judul Bukti Fisik',
+      'Jenis File',
+      'Tautan / URL',
+      'Keterangan Madrasah',
+      'Skor Pengawas',
+      'Catatan Pengawas'
+    ];
+
+    const escapeCsv = (val) => {
+      const str = String(val ?? '').replace(/"/g, '""');
+      return `"${str}"`;
+    };
+
+    const rows = filteredDocuments.map((doc, idx) => {
+      const comp = activeComponents.find((c) => c.id === doc.component_id);
+      const compLabel = comp ? `${comp.code} - ${comp.name}` : `Komponen ${doc.component_id}`;
+      const scoreLabel = doc.supervisor_score ? (SCORE_LABELS[doc.supervisor_score] || doc.supervisor_score) : '-';
+      return [
+        idx + 1,
+        compLabel,
+        doc.indicator_code,
+        doc.title,
+        doc.file_type === 'pdf' ? 'PDF' : 'Tautan / Google Drive',
+        doc.file_url,
+        doc.notes || '',
+        scoreLabel,
+        doc.supervisor_notes || ''
+      ].map(escapeCsv).join(',');
+    });
+
+    const csvContent = '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const safeName = settings.madrasah_name.replace(/[^a-zA-Z0-9]/g, '_');
+    link.href = url;
+    link.setAttribute('download', `Rekap_PKKM_${safeName}_${settings.assessment_year}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  // ==================== FITUR EVALUASI PENGAWAS ====================
+  const openEvalModal = (doc) => {
+    setEvalDoc(doc);
+    setEvalForm({
+      supervisor_score: doc.supervisor_score ? String(doc.supervisor_score) : '',
+      supervisor_notes: doc.supervisor_notes || ''
+    });
+  };
+
+  const handleSaveEvaluation = async (e) => {
+    e.preventDefault();
+    if (!evalDoc) return;
+    setIsSavingEval(true);
+    try {
+      const payload = {
+        supervisor_score: evalForm.supervisor_score ? Number(evalForm.supervisor_score) : null,
+        supervisor_notes: evalForm.supervisor_notes.trim()
+      };
+
+      const { error } = await supabase
+        .from('pkkm_documents')
+        .update(payload)
+        .eq('id', evalDoc.id);
+
+      if (error) throw error;
+      await fetchInitialData();
+      setEvalDoc(null);
+    } catch (err) {
+      alert('Gagal menyimpan evaluasi: ' + err.message);
+    } finally {
+      setIsSavingEval(false);
+    }
+  };
 
   // Login Handler
   const handleLogin = (e) => {
@@ -345,7 +440,6 @@ export default function App() {
     setMobileSidebarOpen(false);
   };
 
-  // Buka Modal Tambah / Edit Dokumen
   const openAddModal = () => {
     const defaultCompId = selectedComponent !== 'ALL' ? Number(selectedComponent) : (activeComponents[0]?.id || 1);
     const targetComp = activeComponents.find((c) => c.id === defaultCompId) || activeComponents[0];
@@ -383,7 +477,6 @@ export default function App() {
     setShowDocModal(true);
   };
 
-  // Simpan Dokumen Tunggal
   const handleSaveDocument = async (e) => {
     e.preventDefault();
     if (!docForm.title.trim() || !docForm.indicator_code.trim()) return;
@@ -452,7 +545,6 @@ export default function App() {
     }
   };
 
-  // Hapus Dokumen
   const handleDeleteDocument = async (doc) => {
     if (!window.confirm(`Hapus dokumen "${doc.title}"?`)) return;
     try {
@@ -467,7 +559,6 @@ export default function App() {
     }
   };
 
-  // Bulk Upload Handlers
   const handleBulkFileSelect = (e) => {
     const files = Array.from(e.target.files || []);
     const compId = selectedComponent !== 'ALL' ? Number(selectedComponent) : 1;
@@ -542,7 +633,6 @@ export default function App() {
     setIsBulkUploading(false);
   };
 
-  // Upload Logo Madrasah
   const handleLogoUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -568,7 +658,7 @@ export default function App() {
     }
   };
 
-  // ==================== MANAJEMEN MENU 3 TINGKAT DI PENGATURAN ====================
+  // ==================== MANAJEMEN MENU 3 TINGKAT ====================
   const handleAddMainMenu = () => {
     const nextNum = settingsForm.components.length + 1;
     const newId = Date.now();
@@ -650,7 +740,6 @@ export default function App() {
     }));
   };
 
-  // Tingkat 3: Tambah / Edit / Hapus Sub-Sub-Menu di dalam Sub-Menu
   const handleAddSubSubmenu = (compId, subId) => {
     setSettingsForm((prev) => ({
       ...prev,
@@ -714,7 +803,6 @@ export default function App() {
     }));
   };
 
-  // Simpan Pengaturan
   const handleSaveSettings = async (e) => {
     e.preventDefault();
     setIsSaving(true);
@@ -745,7 +833,6 @@ export default function App() {
     }
   };
 
-  // Komponen Render Logo Madrasah
   const MadrasahLogo = ({ size = 'md' }) => {
     const dim = size === 'lg' ? 'w-20 h-20' : size === 'sm' ? 'w-9 h-9' : 'w-11 h-11';
     if (settings.logo_url) {
@@ -834,7 +921,7 @@ export default function App() {
     );
   }
 
-  // Label Breadcrumb Aktif (3 Tingkat)
+  // Label Breadcrumb Aktif
   const activeCompObj = activeComponents.find((c) => c.id === Number(selectedComponent));
   let activeSubObj = null;
   let activeItemObj = null;
@@ -854,10 +941,9 @@ export default function App() {
     }
   }
 
-  // ==================== TAMPILAN UTAMA (SIDEBAR KIRI 3 TINGKAT + KONTEN) ====================
+  // ==================== TAMPILAN UTAMA ====================
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col lg:flex-row">
-      {/* Overlay Mobile Sidebar */}
       {mobileSidebarOpen && (
         <div
           onClick={() => setMobileSidebarOpen(false)}
@@ -871,7 +957,6 @@ export default function App() {
           mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        {/* Header Logo Madrasah di Sidebar */}
         <div className="p-4 border-b border-emerald-900 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <MadrasahLogo size="md" />
@@ -892,7 +977,6 @@ export default function App() {
           </button>
         </div>
 
-        {/* Badge Mode Penilaian */}
         <div className="px-4 py-2.5 bg-emerald-900/60 border-b border-emerald-900 flex items-center justify-between text-xs">
           <span className="text-emerald-200">Mode Penilaian:</span>
           <span className="px-2 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-400/30 rounded-full font-semibold">
@@ -900,7 +984,7 @@ export default function App() {
           </span>
         </div>
 
-        {/* Daftar Menu, Sub-menu, & Sub-Sub-Menu */}
+        {/* Daftar Menu 3 Tingkat + Indikator Centang Hijau */}
         <nav className="flex-1 overflow-y-auto p-3 space-y-1.5">
           <button
             onClick={handleSelectAllMenu}
@@ -931,7 +1015,7 @@ export default function App() {
 
             return (
               <div key={comp.id} className="space-y-1">
-                {/* TINGKAT 1: MENU UTAMA */}
+                {/* TINGKAT 1 */}
                 <div
                   onClick={() => handleSelectComponentMenu(comp.id)}
                   className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer transition ${
@@ -968,7 +1052,7 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* TINGKAT 2: SUB-MENU (INDIKATOR) */}
+                {/* TINGKAT 2 */}
                 {isExpanded && submenus.length > 0 && (
                   <div className="ml-3 pl-2.5 border-l border-emerald-800 space-y-1 py-0.5">
                     {submenus.map((sub) => {
@@ -992,9 +1076,19 @@ export default function App() {
                                 : 'text-emerald-200/90 hover:bg-emerald-900/60 hover:text-white'
                             }`}
                           >
-                            <span className="truncate pr-1">
-                              <span className="font-bold mr-1">{sub.code}</span>
-                              {sub.name}
+                            <span className="truncate pr-1 flex items-center gap-1.5">
+                              {subDocsCount > 0 && (
+                                <CheckCircle2
+                                  className={`w-3.5 h-3.5 shrink-0 ${
+                                    isSubActive ? 'text-emerald-900' : 'text-emerald-400'
+                                  }`}
+                                  title="Sudah memiliki bukti fisik"
+                                />
+                              )}
+                              <span className="truncate">
+                                <span className="font-bold mr-1">{sub.code}</span>
+                                {sub.name}
+                              </span>
                             </span>
                             <div className="flex items-center gap-1 shrink-0">
                               {subDocsCount > 0 && (
@@ -1026,7 +1120,7 @@ export default function App() {
                             </div>
                           </div>
 
-                          {/* TINGKAT 3: SUB-SUB-MENU (BUTIR BUKTI FISIK) */}
+                          {/* TINGKAT 3 */}
                           {isSubExpanded && subItems.length > 0 && (
                             <div className="ml-3 pl-2 border-l border-emerald-800/80 space-y-1 py-0.5">
                               {subItems.map((item) => {
@@ -1046,7 +1140,15 @@ export default function App() {
                                         : 'text-emerald-300/90 hover:bg-emerald-900/70 hover:text-white'
                                     }`}
                                   >
-                                    <span className="truncate pr-1 flex items-center gap-1">
+                                    <span className="truncate pr-1 flex items-center gap-1.5">
+                                      {itemDocsCount > 0 && (
+                                        <CheckCircle2
+                                          className={`w-3 h-3 shrink-0 ${
+                                            isItemActive ? 'text-emerald-950' : 'text-emerald-400'
+                                          }`}
+                                          title="Sudah memiliki bukti fisik"
+                                        />
+                                      )}
                                       <span className="font-bold">{item.code}</span>
                                       <span className="truncate">{item.name}</span>
                                     </span>
@@ -1076,7 +1178,7 @@ export default function App() {
           })}
         </nav>
 
-        {/* Footer Sidebar (Pengaturan & Keluar) */}
+        {/* Footer Sidebar */}
         <div className="p-3 border-t border-emerald-900 space-y-2 bg-emerald-950">
           {role === 'admin' && (
             <button
@@ -1113,7 +1215,6 @@ export default function App() {
 
       {/* AREA KONTEN UTAMA (KANAN) */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar Mobile & Breadcrumb 3 Tingkat */}
         <header className="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
           <div className="px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -1151,11 +1252,20 @@ export default function App() {
 
             <div className="flex items-center gap-2 shrink-0">
               <button
+                onClick={handleExportCSV}
+                className="flex items-center gap-1.5 px-3 py-2 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-xl text-xs font-semibold transition"
+                title="Unduh rekap bukti fisik dalam format CSV/Excel"
+              >
+                <Download className="w-4 h-4" />
+                <span className="hidden md:inline">Ekspor CSV</span>
+              </button>
+
+              <button
                 onClick={() => window.print()}
                 className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition"
               >
                 <Printer className="w-4 h-4" />
-                <span className="hidden sm:inline">Cetak Inventaris</span>
+                <span className="hidden sm:inline">Cetak</span>
               </button>
 
               {role === 'admin' && (
@@ -1247,67 +1357,101 @@ export default function App() {
             <div className="space-y-3">
               {filteredDocuments.map((doc) => {
                 const comp = activeComponents.find((c) => c.id === doc.component_id);
+                const hasEval = doc.supervisor_score || (doc.supervisor_notes && doc.supervisor_notes.trim() !== '');
+
                 return (
                   <div
                     key={doc.id}
-                    className="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 hover:border-emerald-300 transition flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    className="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 hover:border-emerald-300 transition flex flex-col gap-3"
                   >
-                    <div className="flex items-start gap-3.5">
-                      <div
-                        className={`min-w-12 px-2 h-11 rounded-xl flex items-center justify-center shrink-0 font-bold text-xs ${
-                          doc.file_type === 'pdf'
-                            ? 'bg-red-50 text-red-700 border border-red-200'
-                            : 'bg-blue-50 text-blue-700 border border-blue-200'
-                        }`}
-                      >
-                        {doc.indicator_code}
-                      </div>
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2 mb-1">
-                          <span className="px-2 py-0.5 bg-emerald-50 text-emerald-800 text-[11px] font-semibold rounded-md">
-                            {comp ? `${comp.code} - ${comp.name}` : `Komponen ${doc.component_id}`}
-                          </span>
-                          <span className="text-[11px] text-slate-400 font-medium">
-                            {doc.file_type === 'pdf' ? '• Dokumen PDF' : '• Google Drive / Tautan'}
-                          </span>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="flex items-start gap-3.5">
+                        <div
+                          className={`min-w-12 px-2 h-11 rounded-xl flex items-center justify-center shrink-0 font-bold text-xs ${
+                            doc.file_type === 'pdf'
+                              ? 'bg-red-50 text-red-700 border border-red-200'
+                              : 'bg-blue-50 text-blue-700 border border-blue-200'
+                          }`}
+                        >
+                          {doc.indicator_code}
                         </div>
-                        <h3 className="font-bold text-slate-800 text-sm sm:text-base leading-snug">
-                          {doc.title}
-                        </h3>
-                        {doc.notes && (
-                          <p className="text-xs text-slate-500 mt-1">{doc.notes}</p>
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2 mb-1">
+                            <span className="px-2 py-0.5 bg-emerald-50 text-emerald-800 text-[11px] font-semibold rounded-md">
+                              {comp ? `${comp.code} - ${comp.name}` : `Komponen ${doc.component_id}`}
+                            </span>
+                            <span className="text-[11px] text-slate-400 font-medium">
+                              {doc.file_type === 'pdf' ? '• Dokumen PDF' : '• Google Drive / Tautan'}
+                            </span>
+                          </div>
+                          <h3 className="font-bold text-slate-800 text-sm sm:text-base leading-snug">
+                            {doc.title}
+                          </h3>
+                          {doc.notes && (
+                            <p className="text-xs text-slate-500 mt-1">{doc.notes}</p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 self-end sm:self-center shrink-0 no-print">
+                        <button
+                          onClick={() => setPreviewDoc(doc)}
+                          className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-xl text-xs font-semibold transition"
+                        >
+                          <Eye className="w-4 h-4" />
+                          Lihat Bukti
+                        </button>
+
+                        {role === 'supervisor' && (
+                          <button
+                            onClick={() => openEvalModal(doc)}
+                            className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-semibold transition"
+                          >
+                            <MessageSquare className="w-4 h-4" />
+                            {hasEval ? 'Edit Evaluasi' : 'Evaluasi'}
+                          </button>
+                        )}
+
+                        {role === 'admin' && (
+                          <>
+                            <button
+                              onClick={() => openEditModal(doc)}
+                              className="p-2 text-slate-500 hover:text-amber-700 hover:bg-amber-50 rounded-xl transition"
+                              title="Edit Dokumen"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteDocument(doc)}
+                              className="p-2 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-xl transition"
+                              title="Hapus Dokumen"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 self-end sm:self-center shrink-0 no-print">
-                      <button
-                        onClick={() => setPreviewDoc(doc)}
-                        className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-xl text-xs font-semibold transition"
-                      >
-                        <Eye className="w-4 h-4" />
-                        Lihat Bukti
-                      </button>
-
-                      {role === 'admin' && (
-                        <>
-                          <button
-                            onClick={() => openEditModal(doc)}
-                            className="p-2 text-slate-500 hover:text-amber-700 hover:bg-amber-50 rounded-xl transition"
-                            title="Edit Dokumen"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteDocument(doc)}
-                            className="p-2 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-xl transition"
-                            title="Hapus Dokumen"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </>
-                      )}
-                    </div>
+                    {/* Kotak Tampilan Evaluasi Pengawas */}
+                    {hasEval && (
+                      <div className="ml-0 sm:ml-15 p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                        <div className="flex items-start gap-2">
+                          <MessageSquare className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                          <div>
+                            <span className="font-bold text-amber-900">Evaluasi Pengawas: </span>
+                            <span className="text-amber-950">
+                              {doc.supervisor_notes || 'Tidak ada catatan tambahan.'}
+                            </span>
+                          </div>
+                        </div>
+                        {doc.supervisor_score && (
+                          <span className="px-2.5 py-1 bg-amber-200/80 text-amber-950 font-bold rounded-lg text-[11px] shrink-0 self-start sm:self-center">
+                            Skor: {SCORE_LABELS[doc.supervisor_score] || doc.supervisor_score}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -1315,6 +1459,78 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {/* ==================== MODAL EVALUASI PENGAWAS ==================== */}
+      {evalDoc && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 bg-emerald-950 text-white flex items-center justify-between">
+              <h3 className="font-bold text-base flex items-center gap-2">
+                <MessageSquare className="w-4 h-4 text-amber-300" />
+                Evaluasi Pengawas
+              </h3>
+              <button onClick={() => setEvalDoc(null)} className="text-emerald-200 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEvaluation} className="p-6 space-y-4">
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                <div className="text-[11px] font-bold text-emerald-800">{evalDoc.indicator_code}</div>
+                <div className="text-xs font-bold text-slate-800 mt-0.5">{evalDoc.title}</div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Skor Penilaian Sementara (Skala 1–4)
+                </label>
+                <select
+                  value={evalForm.supervisor_score}
+                  onChange={(e) => setEvalForm({ ...evalForm, supervisor_score: e.target.value })}
+                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold"
+                >
+                  <option value="">-- Belum Diberi Skor --</option>
+                  <option value="4">4 — Sangat Baik (Bukti Lengkap & Sesuai)</option>
+                  <option value="3">3 — Baik (Bukti Cukup Lengkap)</option>
+                  <option value="2">2 — Cukup (Perlu Kelengkapan Tambahan)</option>
+                  <option value="1">1 — Kurang (Belum Memenuhi Standar)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Catatan / Rekomendasi Pengawas
+                </label>
+                <textarea
+                  rows={4}
+                  value={evalForm.supervisor_notes}
+                  onChange={(e) => setEvalForm({ ...evalForm, supervisor_notes: e.target.value })}
+                  placeholder="Tulis catatan verifikasi atau saran perbaikan untuk madrasah..."
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                />
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEvalDoc(null)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingEval}
+                  className="px-5 py-2 bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm flex items-center gap-1.5"
+                >
+                  <Save className="w-4 h-4" />
+                  {isSavingEval ? 'Menyimpan...' : 'Simpan Evaluasi'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* ==================== MODAL PDF / GOOGLE DRIVE VIEWER ==================== */}
       {previewDoc && (
@@ -1556,7 +1772,7 @@ export default function App() {
         </div>
       )}
 
-      {/* ==================== MODAL UNGGAH MASSAL (BULK UPLOAD) ==================== */}
+      {/* ==================== MODAL UNGGAH MASSAL ==================== */}
       {showBulkModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
@@ -1655,7 +1871,7 @@ export default function App() {
         </div>
       )}
 
-      {/* ==================== MODAL PENGATURAN, LOGO & KELOLA MENU 3 TINGKAT ==================== */}
+      {/* ==================== MODAL PENGATURAN ==================== */}
       {showSettingsModal && settingsForm && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
@@ -1666,7 +1882,6 @@ export default function App() {
               </button>
             </div>
 
-            {/* Tab Navigasi Pengaturan */}
             <div className="flex border-b border-slate-200 bg-slate-50 px-6 gap-4">
               <button
                 type="button"
@@ -1705,7 +1920,6 @@ export default function App() {
 
             <form onSubmit={handleSaveSettings} className="flex-1 flex flex-col overflow-hidden">
               <div className="p-6 overflow-y-auto space-y-5 flex-1">
-                {/* TAB 1: IDENTITAS & LOGO */}
                 {settingsTab === 'umum' && (
                   <div className="space-y-5">
                     <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col sm:flex-row items-center gap-4">
@@ -1771,7 +1985,6 @@ export default function App() {
                   </div>
                 )}
 
-                {/* TAB 2: KELOLA MENU 3 TINGKAT */}
                 {settingsTab === 'menu' && (
                   <div className="space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-emerald-50/70 p-3.5 rounded-xl border border-emerald-200">
@@ -1791,7 +2004,6 @@ export default function App() {
                     <div className="space-y-4">
                       {settingsForm.components.map((comp, compIdx) => (
                         <div key={comp.id} className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
-                          {/* Baris Menu Utama (Tingkat 1) */}
                           <div className="flex items-center gap-2">
                             <input
                               type="text"
@@ -1826,7 +2038,6 @@ export default function App() {
                             </button>
                           </div>
 
-                          {/* Daftar Sub-menu (Tingkat 2) */}
                           <div className="pl-4 border-l-2 border-emerald-300 space-y-2.5">
                             {(comp.submenus || []).map((sub) => (
                               <div key={sub.id || sub.code} className="bg-white p-2.5 rounded-xl border border-slate-200 space-y-2">
@@ -1849,7 +2060,7 @@ export default function App() {
                                     type="button"
                                     onClick={() => handleAddSubSubmenu(comp.id, sub.id)}
                                     className="flex items-center gap-1 px-2 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg text-[10.5px] font-bold shrink-0"
-                                    title="Tambah Sub-Menu Tingkat 3 di dalam indikator ini"
+                                    title="Tambah Sub-Menu Tingkat 3"
                                   >
                                     <Plus className="w-3 h-3" />
                                     Sub-Sub
@@ -1864,7 +2075,6 @@ export default function App() {
                                   </button>
                                 </div>
 
-                                {/* Daftar Sub-Sub-Menu (Tingkat 3) */}
                                 {Array.isArray(sub.items) && sub.items.length > 0 && (
                                   <div className="pl-5 border-l-2 border-amber-300 space-y-1.5 pt-1">
                                     {sub.items.map((item) => (
@@ -1909,7 +2119,6 @@ export default function App() {
                   </div>
                 )}
 
-                {/* TAB 3: MODE PENILAIAN & PIN AKSES */}
                 {settingsTab === 'keamanan' && (
                   <div className="space-y-4">
                     <div>
