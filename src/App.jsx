@@ -3,10 +3,28 @@ import {
   BookOpen, Lock, LogOut, Settings, FileText, ExternalLink,
   Trash2, Edit3, Plus, Search, CheckCircle2, AlertCircle, Printer,
   ChevronRight, ChevronDown, FolderOpen, Link as LinkIcon, Eye, X,
-  Save, Shield, Layers, UploadCloud, Download, MessageSquare,
-  Menu, Image as ImageIcon, FolderPlus, ListPlus, CornerDownRight
+  Save, Shield, Layers, UploadCloud, Menu, Image as ImageIcon,
+  FolderPlus, ListPlus, CornerDownRight, UserCheck, Users, MessageSquare,
+  Download, Award
 } from 'lucide-react';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { supabase } from './supabaseClient';
+
+const STORAGE_SESSION_KEY = 'epkkm_msw_session_v1';
+
+const PREDICATE_OPTIONS = [
+  { value: 'Baik Sekali', color: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
+  { value: 'Baik', color: 'bg-teal-100 text-teal-900 border-teal-300' },
+  { value: 'Sedang', color: 'bg-amber-100 text-amber-900 border-amber-300' },
+  { value: 'Buruk', color: 'bg-orange-100 text-orange-900 border-orange-300' },
+  { value: 'Buruk Sekali', color: 'bg-red-100 text-red-900 border-red-300' }
+];
+
+const getPredicateBadgeStyle = (predicate) => {
+  const found = PREDICATE_OPTIONS.find((p) => p.value === predicate);
+  return found ? found.color : 'bg-slate-100 text-slate-800 border-slate-300';
+};
 
 const DEFAULT_COMPONENTS = [
   {
@@ -76,13 +94,6 @@ const DEFAULT_COMPONENTS = [
   }
 ];
 
-const SCORE_LABELS = {
-  1: '1 — Kurang',
-  2: '2 — Cukup',
-  3: '3 — Baik',
-  4: '4 — Sangat Baik'
-};
-
 const normalizeComponents = (rawComponents) => {
   if (!Array.isArray(rawComponents) || rawComponents.length === 0) return DEFAULT_COMPONENTS;
   return rawComponents.map((comp, idx) => {
@@ -126,7 +137,17 @@ const getFlattenedCodeOptions = (comp) => {
 };
 
 export default function App() {
-  const [role, setRole] = useState(null); // 'admin' | 'supervisor' | null
+  // Sesi Login Tersimpan: { role: 'admin' | 'supervisor', supervisorId?: string, supervisorName?: string } | null
+  const [session, setSession] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_SESSION_KEY);
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const role = session?.role || null;
   const [pinInput, setPinInput] = useState('');
   const [loginError, setLoginError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -140,6 +161,7 @@ export default function App() {
     admin_pin: '123456',
     supervisor_pin: '654321',
     supervisor_active: true,
+    supervisors: [],
     logo_url: '',
     components: DEFAULT_COMPONENTS
   });
@@ -150,7 +172,7 @@ export default function App() {
   // Navigasi Sidebar & Filter (3 Tingkat)
   const [selectedComponent, setSelectedComponent] = useState('ALL');
   const [selectedSubmenu, setSelectedSubmenu] = useState('ALL');
-  const [selectedLevel, setSelectedLevel] = useState('ALL'); // 'ALL' | 'COMP' | 'SUB' | 'ITEM'
+  const [selectedLevel, setSelectedLevel] = useState('ALL');
   const [expandedMenus, setExpandedMenus] = useState({ 1: true, 2: false, 3: false, 4: false, 5: false });
   const [expandedSubmenus, setExpandedSubmenus] = useState({});
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -161,13 +183,19 @@ export default function App() {
   const [editingDoc, setEditingDoc] = useState(null);
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
-  const [settingsTab, setSettingsTab] = useState('umum');
+  const [settingsTab, setSettingsTab] = useState('umum'); // 'umum' | 'menu' | 'pengawas'
   const [previewDoc, setPreviewDoc] = useState(null);
 
   // Modal Evaluasi Pengawas
-  const [evalDoc, setEvalDoc] = useState(null);
-  const [evalForm, setEvalForm] = useState({ supervisor_score: '', supervisor_notes: '' });
+  const [evalModalDoc, setEvalModalDoc] = useState(null);
+  const [evalPredicate, setEvalPredicate] = useState('Baik Sekali');
+  const [evalComment, setEvalComment] = useState('');
   const [isSavingEval, setIsSavingEval] = useState(false);
+
+  // Form Tambah Pengawas Baru di Pengaturan
+  const [newSupName, setNewSupName] = useState('');
+  const [newSupNip, setNewSupNip] = useState('');
+  const [newSupPin, setNewSupPin] = useState('');
 
   // Form Single Upload / Edit
   const [docForm, setDocForm] = useState({
@@ -195,6 +223,33 @@ export default function App() {
     fetchInitialData();
   }, []);
 
+  // Sinkronisasi & Validasi Sesi Tersimpan terhadap database terbaru
+  useEffect(() => {
+    if (isLoading || dbError || !session) return;
+
+    if (session.role === 'supervisor') {
+      if (!settings.supervisor_active) {
+        handleLogout();
+        setLoginError('Sesi berakhir: Akses Pengawas sedang dinonaktifkan oleh Admin.');
+        return;
+      }
+      const supList = Array.isArray(settings.supervisors) ? settings.supervisors : [];
+      if (supList.length > 0) {
+        const activeAccount = supList.find(
+          (s) => s.id === session.supervisorId && s.active !== false
+        );
+        if (!activeAccount) {
+          handleLogout();
+          setLoginError('Sesi berakhir: Akun atau PIN Pengawas Anda telah dinonaktifkan/dihapus oleh Admin.');
+        } else if (activeAccount.name !== session.supervisorName) {
+          const updated = { ...session, supervisorName: activeAccount.name };
+          setSession(updated);
+          localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(updated));
+        }
+      }
+    }
+  }, [settings, isLoading, dbError]);
+
   const fetchInitialData = async () => {
     setIsLoading(true);
     try {
@@ -210,6 +265,7 @@ export default function App() {
         setSettings({
           ...settingsData,
           logo_url: settingsData.logo_url || '',
+          supervisors: Array.isArray(settingsData.supervisors) ? settingsData.supervisors : [],
           components: normalizeComponents(settingsData.components)
         });
       }
@@ -220,7 +276,12 @@ export default function App() {
         .order('indicator_code', { ascending: true });
 
       if (docsErr) throw docsErr;
-      setDocuments(docsData || []);
+      setDocuments(
+        (docsData || []).map((d) => ({
+          ...d,
+          evaluations: Array.isArray(d.evaluations) ? d.evaluations : []
+        }))
+      );
       setDbError(false);
     } catch (err) {
       console.error('Supabase fetch error:', err);
@@ -230,6 +291,7 @@ export default function App() {
     }
   };
 
+  // Komponen aktif sesuai mode
   const activeComponents = useMemo(() => {
     const allComps = normalizeComponents(settings.components);
     return settings.mode === 'tahunan' ? allComps.slice(0, 4) : allComps;
@@ -260,6 +322,7 @@ export default function App() {
     ? Math.min(100, Math.round((completedIndicatorsCount / totalTargetIndicators) * 100))
     : 0;
 
+  // Filter Dokumen
   const filteredDocuments = useMemo(() => {
     const activeIds = new Set(activeComponents.map((c) => c.id));
     return documents.filter((doc) => {
@@ -282,95 +345,122 @@ export default function App() {
         return (
           doc.title.toLowerCase().includes(q) ||
           doc.indicator_code.toLowerCase().includes(q) ||
-          (doc.notes && doc.notes.toLowerCase().includes(q)) ||
-          (doc.supervisor_notes && doc.supervisor_notes.toLowerCase().includes(q))
+          (doc.notes && doc.notes.toLowerCase().includes(q))
         );
       }
       return true;
     });
   }, [documents, activeComponents, selectedComponent, selectedSubmenu, selectedLevel, searchQuery]);
 
-  // ==================== FITUR EKSPOR EXCEL / CSV ====================
-  const handleExportCSV = () => {
-    if (filteredDocuments.length === 0) {
-      alert('Tidak ada dokumen untuk diekspor pada tampilan saat ini.');
+  // ==================== LOGIN & LOGOUT DENGAN LOCALSTORAGE ====================
+  const saveSession = (newSession) => {
+    setSession(newSession);
+    try {
+      localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(newSession));
+    } catch (e) {
+      console.error('Gagal menyimpan sesi:', e);
+    }
+  };
+
+  const handleLogout = () => {
+    setSession(null);
+    try {
+      localStorage.removeItem(STORAGE_SESSION_KEY);
+    } catch (e) {
+      console.error('Gagal menghapus sesi:', e);
+    }
+  };
+
+  const handleLogin = (e) => {
+    e.preventDefault();
+    setLoginError('');
+    const enteredPin = pinInput.trim();
+
+    if (enteredPin === settings.admin_pin) {
+      saveSession({ role: 'admin', name: 'Admin Madrasah' });
+      setPinInput('');
       return;
     }
 
-    const headers = [
-      'No',
-      'Komponen',
-      'Kode Indikator',
-      'Judul Bukti Fisik',
-      'Jenis File',
-      'Tautan / URL',
-      'Keterangan Madrasah',
-      'Skor Pengawas',
-      'Catatan Pengawas'
-    ];
+    // Cek daftar multi-pengawas terlebih dahulu
+    const supList = Array.isArray(settings.supervisors) ? settings.supervisors : [];
+    const matchedSup = supList.find((s) => s.pin === enteredPin);
 
-    const escapeCsv = (val) => {
-      const str = String(val ?? '').replace(/"/g, '""');
-      return `"${str}"`;
-    };
+    if (matchedSup) {
+      if (!settings.supervisor_active || matchedSup.active === false) {
+        setLoginError('Akses Pengawas untuk akun ini sedang dinonaktifkan oleh Admin Madrasah.');
+        return;
+      }
+      saveSession({
+        role: 'supervisor',
+        supervisorId: matchedSup.id,
+        supervisorName: matchedSup.name,
+        supervisorNip: matchedSup.nip || ''
+      });
+      setPinInput('');
+      return;
+    }
 
-    const rows = filteredDocuments.map((doc, idx) => {
-      const comp = activeComponents.find((c) => c.id === doc.component_id);
-      const compLabel = comp ? `${comp.code} - ${comp.name}` : `Komponen ${doc.component_id}`;
-      const scoreLabel = doc.supervisor_score ? (SCORE_LABELS[doc.supervisor_score] || doc.supervisor_score) : '-';
-      return [
-        idx + 1,
-        compLabel,
-        doc.indicator_code,
-        doc.title,
-        doc.file_type === 'pdf' ? 'PDF' : 'Tautan / Google Drive',
-        doc.file_url,
-        doc.notes || '',
-        scoreLabel,
-        doc.supervisor_notes || ''
-      ].map(escapeCsv).join(',');
-    });
+    // Fallback jika daftar multi-pengawas masih kosong dan memakai PIN pengawas cadangan
+    if (supList.length === 0 && enteredPin === settings.supervisor_pin) {
+      if (!settings.supervisor_active) {
+        setLoginError('Akses Pengawas sedang dinonaktifkan oleh Admin Madrasah.');
+        return;
+      }
+      saveSession({
+        role: 'supervisor',
+        supervisorId: 'default-supervisor',
+        supervisorName: 'Pengawas Madrasah',
+        supervisorNip: ''
+      });
+      setPinInput('');
+      return;
+    }
 
-    const csvContent = '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows].join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    const safeName = settings.madrasah_name.replace(/[^a-zA-Z0-9]/g, '_');
-    link.href = url;
-    link.setAttribute('download', `Rekap_PKKM_${safeName}_${settings.assessment_year}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    setLoginError('PIN tidak dikenali. Silakan periksa kembali PIN Anda.');
   };
 
-  // ==================== FITUR EVALUASI PENGAWAS ====================
-  const openEvalModal = (doc) => {
-    setEvalDoc(doc);
-    setEvalForm({
-      supervisor_score: doc.supervisor_score ? String(doc.supervisor_score) : '',
-      supervisor_notes: doc.supervisor_notes || ''
-    });
+  // ==================== EVALUASI PENGAWAS (TANPA ANGKA, PER PENGAWAS) ====================
+  const openEvaluationModal = (doc) => {
+    const existingList = Array.isArray(doc.evaluations) ? doc.evaluations : [];
+    const myEval = existingList.find((ev) => ev.supervisor_id === session?.supervisorId);
+
+    setEvalModalDoc(doc);
+    setEvalPredicate(myEval ? myEval.predicate : 'Baik Sekali');
+    setEvalComment(myEval ? myEval.comment : '');
   };
 
   const handleSaveEvaluation = async (e) => {
     e.preventDefault();
-    if (!evalDoc) return;
+    if (!evalModalDoc || role !== 'supervisor') return;
     setIsSavingEval(true);
+
     try {
-      const payload = {
-        supervisor_score: evalForm.supervisor_score ? Number(evalForm.supervisor_score) : null,
-        supervisor_notes: evalForm.supervisor_notes.trim()
+      const existingList = Array.isArray(evalModalDoc.evaluations) ? evalModalDoc.evaluations : [];
+      const otherEvals = existingList.filter((ev) => ev.supervisor_id !== session.supervisorId);
+
+      const newEvalEntry = {
+        supervisor_id: session.supervisorId,
+        supervisor_name: session.supervisorName,
+        supervisor_nip: session.supervisorNip || '',
+        predicate: evalPredicate,
+        comment: evalComment.trim(),
+        updated_at: new Date().toISOString()
       };
+
+      const updatedEvaluations = [...otherEvals, newEvalEntry];
 
       const { error } = await supabase
         .from('pkkm_documents')
-        .update(payload)
-        .eq('id', evalDoc.id);
+        .update({ evaluations: updatedEvaluations })
+        .eq('id', evalModalDoc.id);
 
       if (error) throw error;
-      await fetchInitialData();
-      setEvalDoc(null);
+
+      setDocuments((prev) =>
+        prev.map((d) => (d.id === evalModalDoc.id ? { ...d, evaluations: updatedEvaluations } : d))
+      );
+      setEvalModalDoc(null);
     } catch (err) {
       alert('Gagal menyimpan evaluasi: ' + err.message);
     } finally {
@@ -378,23 +468,133 @@ export default function App() {
     }
   };
 
-  // Login Handler
-  const handleLogin = (e) => {
-    e.preventDefault();
-    setLoginError('');
-    if (pinInput === settings.admin_pin) {
-      setRole('admin');
-      setPinInput('');
-    } else if (pinInput === settings.supervisor_pin) {
-      if (!settings.supervisor_active) {
-        setLoginError('Akses Pengawas sedang dinonaktifkan oleh Admin Madrasah.');
-        return;
+  // ==================== UNDUH REKAP PENILAIAN (FORMAT PDF) ====================
+  const handleDownloadRecapPDF = () => {
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+
+    // Header Rekap
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.text(
+      `REKAPITULASI EVALUASI & BUKTI FISIK PKKM (${settings.mode === 'tahunan' ? 'TAHUNAN' : '4 TAHUNAN'})`,
+      14,
+      16
+    );
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.text(
+      `${settings.madrasah_name} — Tahun Penilaian ${settings.assessment_year}`,
+      14,
+      22
+    );
+    doc.setFontSize(8.5);
+    doc.setTextColor(100);
+    doc.text(
+      `Dicetak pada: ${new Date().toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+      })} • Kelengkapan: ${completedIndicatorsCount}/${totalTargetIndicators} Butir (${progressPercentage}%)`,
+      14,
+      27
+    );
+    doc.setTextColor(0);
+
+    // Siapkan baris tabel
+    const activeIds = new Set(activeComponents.map((c) => c.id));
+    const sortedDocs = [...documents]
+      .filter((d) => activeIds.has(d.component_id))
+      .sort((a, b) => {
+        if (a.component_id !== b.component_id) return a.component_id - b.component_id;
+        return a.indicator_code.localeCompare(b.indicator_code, undefined, { numeric: true });
+      });
+
+    const tableRows = [];
+    let rowNumber = 1;
+
+    sortedDocs.forEach((item) => {
+      const comp = activeComponents.find((c) => c.id === item.component_id);
+      const compLabel = comp ? `${comp.code}. ${comp.name}` : `Komponen ${item.component_id}`;
+      const evals = Array.isArray(item.evaluations) ? item.evaluations : [];
+
+      if (evals.length === 0) {
+        tableRows.push([
+          rowNumber++,
+          compLabel,
+          item.indicator_code,
+          item.title,
+          '-',
+          'Belum Dinilai',
+          'Belum ada catatan evaluasi dari pengawas.'
+        ]);
+      } else {
+        evals.forEach((ev, idx) => {
+          tableRows.push([
+            idx === 0 ? rowNumber++ : '',
+            idx === 0 ? compLabel : '',
+            idx === 0 ? item.indicator_code : '',
+            idx === 0 ? item.title : '',
+            ev.supervisor_name || 'Pengawas',
+            ev.predicate || '-',
+            ev.comment || '-'
+          ]);
+        });
       }
-      setRole('supervisor');
-      setPinInput('');
-    } else {
-      setLoginError('PIN tidak valid. Silakan periksa kembali PIN Anda.');
+    });
+
+    if (tableRows.length === 0) {
+      tableRows.push(['-', '-', '-', 'Belum ada dokumen bukti fisik yang diunggah.', '-', '-', '-']);
     }
+
+    autoTable(doc, {
+      startY: 32,
+      head: [[
+        'No',
+        'Komponen',
+        'Kode',
+        'Nama Dokumen / Bukti Fisik',
+        'Nama Pengawas',
+        'Predikat',
+        'Catatan / Masukan Evaluasi'
+      ]],
+      body: tableRows,
+      theme: 'grid',
+      styles: {
+        fontSize: 8.5,
+        cellPadding: 2.8,
+        valign: 'top',
+        overflow: 'linebreak'
+      },
+      headStyles: {
+        fillColor: [6, 78, 59], // emerald-900
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+        halign: 'center'
+      },
+      columnStyles: {
+        0: { cellWidth: 10, halign: 'center' },
+        1: { cellWidth: 42 },
+        2: { cellWidth: 16, halign: 'center', fontStyle: 'bold' },
+        3: { cellWidth: 62 },
+        4: { cellWidth: 38 },
+        5: { cellWidth: 26, halign: 'center', fontStyle: 'bold' },
+        6: { cellWidth: 75 }
+      },
+      didParseCell: (data) => {
+        if (data.section === 'body' && data.column.index === 5) {
+          const val = data.cell.raw;
+          if (val === 'Baik Sekali') data.cell.styles.textColor = [6, 95, 70];
+          else if (val === 'Baik') data.cell.styles.textColor = [15, 118, 110];
+          else if (val === 'Sedang') data.cell.styles.textColor = [180, 83, 9];
+          else if (val === 'Buruk' || val === 'Buruk Sekali') data.cell.styles.textColor = [185, 28, 28];
+          else data.cell.styles.textColor = [120, 120, 120];
+        }
+      }
+    });
+
+    const safeMadrasahName = settings.madrasah_name.replace(/[^a-zA-Z0-9]/g, '_');
+    doc.save(`Rekap_Penilaian_PKKM_${safeMadrasahName}_${settings.assessment_year}.pdf`);
   };
 
   // Toggle Expand Menu & Submenu di Sidebar
@@ -440,6 +640,7 @@ export default function App() {
     setMobileSidebarOpen(false);
   };
 
+  // Buka Modal Tambah / Edit Dokumen
   const openAddModal = () => {
     const defaultCompId = selectedComponent !== 'ALL' ? Number(selectedComponent) : (activeComponents[0]?.id || 1);
     const targetComp = activeComponents.find((c) => c.id === defaultCompId) || activeComponents[0];
@@ -477,6 +678,7 @@ export default function App() {
     setShowDocModal(true);
   };
 
+  // Simpan Dokumen Tunggal
   const handleSaveDocument = async (e) => {
     e.preventDefault();
     if (!docForm.title.trim() || !docForm.indicator_code.trim()) return;
@@ -532,7 +734,7 @@ export default function App() {
       } else {
         const { error } = await supabase
           .from('pkkm_documents')
-          .insert([payload]);
+          .insert([{ ...payload, evaluations: [] }]);
         if (error) throw error;
       }
 
@@ -545,6 +747,7 @@ export default function App() {
     }
   };
 
+  // Hapus Dokumen
   const handleDeleteDocument = async (doc) => {
     if (!window.confirm(`Hapus dokumen "${doc.title}"?`)) return;
     try {
@@ -559,6 +762,7 @@ export default function App() {
     }
   };
 
+  // Bulk Upload Handlers
   const handleBulkFileSelect = (e) => {
     const files = Array.from(e.target.files || []);
     const compId = selectedComponent !== 'ALL' ? Number(selectedComponent) : 1;
@@ -612,7 +816,8 @@ export default function App() {
             file_type: 'pdf',
             file_url: pubData.publicUrl,
             file_name: item.file.name,
-            notes: ''
+            notes: '',
+            evaluations: []
           }
         ]);
 
@@ -633,6 +838,7 @@ export default function App() {
     setIsBulkUploading(false);
   };
 
+  // Upload Logo Madrasah
   const handleLogoUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -803,6 +1009,61 @@ export default function App() {
     }));
   };
 
+  // ==================== MANAJEMEN MULTI-PENGAWAS DI PENGATURAN ====================
+  const handleAddSupervisor = () => {
+    const cleanName = newSupName.trim();
+    const cleanPin = newSupPin.trim();
+    const cleanNip = newSupNip.trim();
+
+    if (!cleanName || !cleanPin) {
+      alert('Nama Pengawas dan PIN wajib diisi.');
+      return;
+    }
+    if (cleanPin === settingsForm.admin_pin) {
+      alert('PIN Pengawas tidak boleh sama dengan PIN Admin.');
+      return;
+    }
+    const existingList = settingsForm.supervisors || [];
+    if (existingList.some((s) => s.pin === cleanPin)) {
+      alert('PIN tersebut sudah dipakai oleh pengawas lain. Gunakan PIN berbeda.');
+      return;
+    }
+
+    const newEntry = {
+      id: `sup-${Date.now()}`,
+      name: cleanName,
+      nip: cleanNip,
+      pin: cleanPin,
+      active: true
+    };
+
+    setSettingsForm((prev) => ({
+      ...prev,
+      supervisors: [...existingList, newEntry]
+    }));
+    setNewSupName('');
+    setNewSupNip('');
+    setNewSupPin('');
+  };
+
+  const handleRemoveSupervisor = (supId) => {
+    if (!window.confirm('Hapus akun pengawas ini?')) return;
+    setSettingsForm((prev) => ({
+      ...prev,
+      supervisors: (prev.supervisors || []).filter((s) => s.id !== supId)
+    }));
+  };
+
+  const handleToggleSupervisorItemActive = (supId) => {
+    setSettingsForm((prev) => ({
+      ...prev,
+      supervisors: (prev.supervisors || []).map((s) =>
+        s.id === supId ? { ...s, active: s.active === false ? true : false } : s
+      )
+    }));
+  };
+
+  // Simpan Pengaturan
   const handleSaveSettings = async (e) => {
     e.preventDefault();
     setIsSaving(true);
@@ -814,6 +1075,7 @@ export default function App() {
         admin_pin: settingsForm.admin_pin,
         supervisor_pin: settingsForm.supervisor_pin,
         supervisor_active: settingsForm.supervisor_active,
+        supervisors: settingsForm.supervisors || [],
         logo_url: settingsForm.logo_url || '',
         components: settingsForm.components
       };
@@ -833,6 +1095,7 @@ export default function App() {
     }
   };
 
+  // Komponen Render Logo Madrasah
   const MadrasahLogo = ({ size = 'md' }) => {
     const dim = size === 'lg' ? 'w-20 h-20' : size === 'sm' ? 'w-9 h-9' : 'w-11 h-11';
     if (settings.logo_url) {
@@ -886,7 +1149,7 @@ export default function App() {
                 <input
                   type="password"
                   inputMode="numeric"
-                  maxLength={10}
+                  maxLength={12}
                   value={pinInput}
                   onChange={(e) => setPinInput(e.target.value)}
                   placeholder="••••••"
@@ -896,7 +1159,7 @@ export default function App() {
               </div>
               {loginError && (
                 <p className="text-red-600 text-xs mt-2 flex items-center gap-1 font-medium">
-                  <AlertCircle className="w-3.5 h-3.5" /> {loginError}
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {loginError}
                 </p>
               )}
             </div>
@@ -912,7 +1175,7 @@ export default function App() {
 
             <div className="pt-2 border-t border-slate-100 text-center">
               <p className="text-xs text-slate-400">
-                Sistem Arsip Bukti Fisik Penilaian Kinerja Kepala Madrasah
+                Sistem Arsip Bukti Fisik & Evaluasi Penilaian Kinerja Kepala Madrasah
               </p>
             </div>
           </form>
@@ -921,7 +1184,7 @@ export default function App() {
     );
   }
 
-  // Label Breadcrumb Aktif
+  // Label Breadcrumb Aktif (3 Tingkat)
   const activeCompObj = activeComponents.find((c) => c.id === Number(selectedComponent));
   let activeSubObj = null;
   let activeItemObj = null;
@@ -944,6 +1207,7 @@ export default function App() {
   // ==================== TAMPILAN UTAMA ====================
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col lg:flex-row">
+      {/* Overlay Mobile Sidebar */}
       {mobileSidebarOpen && (
         <div
           onClick={() => setMobileSidebarOpen(false)}
@@ -957,6 +1221,7 @@ export default function App() {
           mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
+        {/* Header Logo Madrasah di Sidebar */}
         <div className="p-4 border-b border-emerald-900 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <MadrasahLogo size="md" />
@@ -977,6 +1242,7 @@ export default function App() {
           </button>
         </div>
 
+        {/* Badge Mode Penilaian */}
         <div className="px-4 py-2.5 bg-emerald-900/60 border-b border-emerald-900 flex items-center justify-between text-xs">
           <span className="text-emerald-200">Mode Penilaian:</span>
           <span className="px-2 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-400/30 rounded-full font-semibold">
@@ -984,7 +1250,7 @@ export default function App() {
           </span>
         </div>
 
-        {/* Daftar Menu 3 Tingkat + Indikator Centang Hijau */}
+        {/* Daftar Menu, Sub-menu, & Sub-Sub-Menu */}
         <nav className="flex-1 overflow-y-auto p-3 space-y-1.5">
           <button
             onClick={handleSelectAllMenu}
@@ -1040,7 +1306,6 @@ export default function App() {
                       <button
                         onClick={(e) => toggleMenuExpand(comp.id, e)}
                         className="p-1 hover:bg-emerald-800 rounded text-emerald-300"
-                        title="Buka/Tutup Sub-menu"
                       >
                         {isExpanded ? (
                           <ChevronDown className="w-3.5 h-3.5" />
@@ -1076,19 +1341,9 @@ export default function App() {
                                 : 'text-emerald-200/90 hover:bg-emerald-900/60 hover:text-white'
                             }`}
                           >
-                            <span className="truncate pr-1 flex items-center gap-1.5">
-                              {subDocsCount > 0 && (
-                                <CheckCircle2
-                                  className={`w-3.5 h-3.5 shrink-0 ${
-                                    isSubActive ? 'text-emerald-900' : 'text-emerald-400'
-                                  }`}
-                                  title="Sudah memiliki bukti fisik"
-                                />
-                              )}
-                              <span className="truncate">
-                                <span className="font-bold mr-1">{sub.code}</span>
-                                {sub.name}
-                              </span>
+                            <span className="truncate pr-1">
+                              <span className="font-bold mr-1">{sub.code}</span>
+                              {sub.name}
                             </span>
                             <div className="flex items-center gap-1 shrink-0">
                               {subDocsCount > 0 && (
@@ -1108,7 +1363,6 @@ export default function App() {
                                   className={`p-0.5 rounded ${
                                     isSubActive ? 'hover:bg-amber-500 text-emerald-950' : 'hover:bg-emerald-800 text-emerald-300'
                                   }`}
-                                  title="Buka/Tutup Sub-Sub-Menu"
                                 >
                                   {isSubExpanded ? (
                                     <ChevronDown className="w-3 h-3" />
@@ -1140,15 +1394,7 @@ export default function App() {
                                         : 'text-emerald-300/90 hover:bg-emerald-900/70 hover:text-white'
                                     }`}
                                   >
-                                    <span className="truncate pr-1 flex items-center gap-1.5">
-                                      {itemDocsCount > 0 && (
-                                        <CheckCircle2
-                                          className={`w-3 h-3 shrink-0 ${
-                                            isItemActive ? 'text-emerald-950' : 'text-emerald-400'
-                                          }`}
-                                          title="Sudah memiliki bukti fisik"
-                                        />
-                                      )}
+                                    <span className="truncate pr-1 flex items-center gap-1">
                                       <span className="font-bold">{item.code}</span>
                                       <span className="truncate">{item.name}</span>
                                     </span>
@@ -1178,13 +1424,14 @@ export default function App() {
           })}
         </nav>
 
-        {/* Footer Sidebar */}
+        {/* Footer Sidebar (Identitas Akun, Pengaturan & Keluar) */}
         <div className="p-3 border-t border-emerald-900 space-y-2 bg-emerald-950">
           {role === 'admin' && (
             <button
               onClick={() => {
                 setSettingsForm({
                   ...settings,
+                  supervisors: Array.isArray(settings.supervisors) ? settings.supervisors : [],
                   components: normalizeComponents(settings.components)
                 });
                 setSettingsTab('umum');
@@ -1194,17 +1441,22 @@ export default function App() {
               className="w-full flex items-center gap-2.5 px-3 py-2.5 bg-emerald-900 hover:bg-emerald-800 text-emerald-100 rounded-xl text-xs font-semibold transition"
             >
               <Settings className="w-4 h-4 text-amber-300" />
-              Pengaturan & Kelola Menu
+              Pengaturan & Akun Pengawas
             </button>
           )}
 
-          <div className="flex items-center justify-between px-2 pt-1">
-            <span className="text-[11px] text-emerald-300 font-medium">
-              Akses: <strong className="text-white">{role === 'admin' ? 'Admin' : 'Pengawas'}</strong>
-            </span>
+          <div className="flex items-center justify-between gap-2 px-2 pt-1">
+            <div className="min-w-0">
+              <span className="block text-[10px] text-emerald-400 uppercase tracking-wider font-semibold">
+                {role === 'admin' ? 'Administrator' : 'Pengawas Aktif'}
+              </span>
+              <span className="block text-xs text-white font-bold truncate">
+                {role === 'admin' ? 'Admin Madrasah' : session?.supervisorName}
+              </span>
+            </div>
             <button
-              onClick={() => setRole(null)}
-              className="flex items-center gap-1 px-2.5 py-1.5 bg-red-600/90 hover:bg-red-600 text-white rounded-lg text-xs font-semibold transition"
+              onClick={handleLogout}
+              className="flex items-center gap-1 px-2.5 py-1.5 bg-red-600/90 hover:bg-red-600 text-white rounded-lg text-xs font-semibold transition shrink-0"
             >
               <LogOut className="w-3.5 h-3.5" />
               Keluar
@@ -1215,6 +1467,7 @@ export default function App() {
 
       {/* AREA KONTEN UTAMA (KANAN) */}
       <div className="flex-1 flex flex-col min-w-0">
+        {/* Top Bar Mobile & Breadcrumb */}
         <header className="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
           <div className="px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -1252,20 +1505,12 @@ export default function App() {
 
             <div className="flex items-center gap-2 shrink-0">
               <button
-                onClick={handleExportCSV}
-                className="flex items-center gap-1.5 px-3 py-2 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-xl text-xs font-semibold transition"
-                title="Unduh rekap bukti fisik dalam format CSV/Excel"
+                onClick={handleDownloadRecapPDF}
+                className="flex items-center gap-1.5 px-3 py-2 bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-200 rounded-xl text-xs font-semibold transition"
+                title="Unduh Rekap Penilaian & Catatan Pengawas dalam Format PDF"
               >
-                <Download className="w-4 h-4" />
-                <span className="hidden md:inline">Ekspor CSV</span>
-              </button>
-
-              <button
-                onClick={() => window.print()}
-                className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition"
-              >
-                <Printer className="w-4 h-4" />
-                <span className="hidden sm:inline">Cetak</span>
+                <Download className="w-4 h-4 text-teal-700" />
+                <span className="hidden sm:inline">Unduh Rekap Penilaian</span>
               </button>
 
               {role === 'admin' && (
@@ -1275,7 +1520,7 @@ export default function App() {
                       setBulkQueue([]);
                       setShowBulkModal(true);
                     }}
-                    className="hidden sm:flex items-center gap-1.5 px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-semibold transition"
+                    className="hidden md:flex items-center gap-1.5 px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-semibold transition"
                   >
                     <UploadCloud className="w-4 h-4" />
                     Unggah Massal
@@ -1293,25 +1538,31 @@ export default function App() {
           </div>
         </header>
 
-        {/* Header Khusus Saat Dicetak */}
-        <div className="hidden print-only p-6 border-b-2 border-slate-800 mb-4">
-          <div className="flex items-center justify-center gap-4">
-            {settings.logo_url && (
-              <img src={settings.logo_url} alt="Logo" className="w-16 h-16 object-contain" />
-            )}
-            <div className="text-center">
-              <h1 className="text-xl font-bold uppercase">
-                DAFTAR INVENTARIS BUKTI FISIK PKKM ({settings.mode === 'tahunan' ? 'TAHUNAN' : '4 TAHUNAN'})
-              </h1>
-              <h2 className="text-lg font-semibold">{settings.madrasah_name} — Tahun {settings.assessment_year}</h2>
-            </div>
-          </div>
-        </div>
-
         {/* Main Workspace */}
         <main className="flex-1 p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-5">
+          {/* Banner Info Sesi Pengawas */}
+          {role === 'supervisor' && (
+            <div className="bg-emerald-900 text-white rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-400/20 border border-amber-300/30 flex items-center justify-center text-amber-300 shrink-0">
+                  <UserCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-xs text-emerald-200">Selamat Datang, Evaluator PKKM</p>
+                  <h3 className="text-sm font-bold">
+                    {session?.supervisorName}
+                    {session?.supervisorNip ? ` (NIP. ${session.supervisorNip})` : ''}
+                  </h3>
+                </div>
+              </div>
+              <p className="text-[11px] text-emerald-200 max-w-md">
+                Klik <b>Lihat Bukti</b> untuk memeriksa dokumen, lalu klik <b>Beri Evaluasi</b> untuk memilih predikat dan catatan masukan Anda.
+              </p>
+            </div>
+          )}
+
           {/* Ringkasan Progres & Pencarian */}
-          <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-xs border border-slate-200/80 no-print">
+          <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-xs border border-slate-200/80">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="flex-1">
                 <div className="flex items-center justify-between text-xs font-semibold text-slate-600 mb-1.5">
@@ -1354,15 +1605,18 @@ export default function App() {
               </p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3.5">
               {filteredDocuments.map((doc) => {
                 const comp = activeComponents.find((c) => c.id === doc.component_id);
-                const hasEval = doc.supervisor_score || (doc.supervisor_notes && doc.supervisor_notes.trim() !== '');
+                const docEvals = Array.isArray(doc.evaluations) ? doc.evaluations : [];
+                const myEval = role === 'supervisor'
+                  ? docEvals.find((ev) => ev.supervisor_id === session?.supervisorId)
+                  : null;
 
                 return (
                   <div
                     key={doc.id}
-                    className="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 hover:border-emerald-300 transition flex flex-col gap-3"
+                    className="bg-white rounded-2xl p-4 sm:p-5 shadow-xs border border-slate-200/80 hover:border-emerald-300 transition space-y-3"
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div className="flex items-start gap-3.5">
@@ -1393,7 +1647,7 @@ export default function App() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 self-end sm:self-center shrink-0 no-print">
+                      <div className="flex flex-wrap items-center gap-2 self-end sm:self-center shrink-0">
                         <button
                           onClick={() => setPreviewDoc(doc)}
                           className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-xl text-xs font-semibold transition"
@@ -1404,11 +1658,15 @@ export default function App() {
 
                         {role === 'supervisor' && (
                           <button
-                            onClick={() => openEvalModal(doc)}
-                            className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-semibold transition"
+                            onClick={() => openEvaluationModal(doc)}
+                            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold shadow-xs transition ${
+                              myEval
+                                ? 'bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300'
+                                : 'bg-emerald-800 hover:bg-emerald-700 text-white'
+                            }`}
                           >
-                            <MessageSquare className="w-4 h-4" />
-                            {hasEval ? 'Edit Evaluasi' : 'Evaluasi'}
+                            <Award className="w-4 h-4" />
+                            {myEval ? 'Edit Evaluasi Saya' : 'Beri Evaluasi'}
                           </button>
                         )}
 
@@ -1433,23 +1691,59 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* Kotak Tampilan Evaluasi Pengawas */}
-                    {hasEval && (
-                      <div className="ml-0 sm:ml-15 p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                        <div className="flex items-start gap-2">
-                          <MessageSquare className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    {/* Tampilan Hasil Evaluasi Pengawas */}
+                    {role === 'supervisor' && myEval && (
+                      <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-amber-50/50 p-3 rounded-xl">
+                        <div className="flex items-start gap-2 text-xs">
+                          <MessageSquare className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                           <div>
-                            <span className="font-bold text-amber-900">Evaluasi Pengawas: </span>
-                            <span className="text-amber-950">
-                              {doc.supervisor_notes || 'Tidak ada catatan tambahan.'}
+                            <span className="font-bold text-slate-700">Evaluasi Anda: </span>
+                            <span className="text-slate-600">
+                              {myEval.comment ? `"${myEval.comment}"` : 'Tidak ada catatan tambahan.'}
                             </span>
                           </div>
                         </div>
-                        {doc.supervisor_score && (
-                          <span className="px-2.5 py-1 bg-amber-200/80 text-amber-950 font-bold rounded-lg text-[11px] shrink-0 self-start sm:self-center">
-                            Skor: {SCORE_LABELS[doc.supervisor_score] || doc.supervisor_score}
-                          </span>
-                        )}
+                        <span
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold border self-start sm:self-center shrink-0 ${getPredicateBadgeStyle(
+                            myEval.predicate
+                          )}`}
+                        >
+                          {myEval.predicate}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Di Tampilan Admin: Tampilkan Seluruh Evaluasi dari Semua Pengawas */}
+                    {role === 'admin' && docEvals.length > 0 && (
+                      <div className="pt-3 border-t border-slate-100 space-y-2">
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                          <UserCheck className="w-3.5 h-3.5 text-emerald-700" />
+                          Hasil Evaluasi Pengawas ({docEvals.length})
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                          {docEvals.map((ev, i) => (
+                            <div
+                              key={ev.supervisor_id || i}
+                              className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col justify-between gap-1.5"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-slate-800 truncate">
+                                  {ev.supervisor_name}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-md text-[11px] font-bold border shrink-0 ${getPredicateBadgeStyle(
+                                    ev.predicate
+                                  )}`}
+                                >
+                                  {ev.predicate}
+                                </span>
+                              </div>
+                              <p className="text-xs text-slate-600 leading-relaxed">
+                                {ev.comment ? ev.comment : <span className="italic text-slate-400">Tanpa catatan tambahan</span>}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1460,60 +1754,73 @@ export default function App() {
         </main>
       </div>
 
-      {/* ==================== MODAL EVALUASI PENGAWAS ==================== */}
-      {evalDoc && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl">
+      {/* ==================== MODAL EVALUASI PENGAWAS (TANPA SKOR ANGKA) ==================== */}
+      {evalModalDoc && (
+        <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl">
             <div className="px-6 py-4 bg-emerald-950 text-white flex items-center justify-between">
-              <h3 className="font-bold text-base flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-amber-300" />
-                Evaluasi Pengawas
-              </h3>
-              <button onClick={() => setEvalDoc(null)} className="text-emerald-200 hover:text-white">
+              <div>
+                <span className="text-[11px] text-amber-300 font-semibold uppercase tracking-wider">
+                  Lembar Evaluasi Pengawas
+                </span>
+                <h3 className="font-bold text-sm sm:text-base truncate max-w-sm">
+                  {evalModalDoc.indicator_code} — {evalModalDoc.title}
+                </h3>
+              </div>
+              <button onClick={() => setEvalModalDoc(null)} className="text-emerald-200 hover:text-white">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveEvaluation} className="p-6 space-y-4">
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                <div className="text-[11px] font-bold text-emerald-800">{evalDoc.indicator_code}</div>
-                <div className="text-xs font-bold text-slate-800 mt-0.5">{evalDoc.title}</div>
+            <form onSubmit={handleSaveEvaluation} className="p-6 space-y-5">
+              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-950 flex items-center justify-between">
+                <span>Evaluator:</span>
+                <strong>{session?.supervisorName}</strong>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Skor Penilaian Sementara (Skala 1–4)
+                <label className="block text-xs font-bold text-slate-700 mb-2">
+                  Pilih Predikat / Keterangan Penilaian
                 </label>
-                <select
-                  value={evalForm.supervisor_score}
-                  onChange={(e) => setEvalForm({ ...evalForm, supervisor_score: e.target.value })}
-                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold"
-                >
-                  <option value="">-- Belum Diberi Skor --</option>
-                  <option value="4">4 — Sangat Baik (Bukti Lengkap & Sesuai)</option>
-                  <option value="3">3 — Baik (Bukti Cukup Lengkap)</option>
-                  <option value="2">2 — Cukup (Perlu Kelengkapan Tambahan)</option>
-                  <option value="1">1 — Kurang (Belum Memenuhi Standar)</option>
-                </select>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {PREDICATE_OPTIONS.map((opt) => {
+                    const isSelected = evalPredicate === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setEvalPredicate(opt.value)}
+                        className={`py-2.5 px-3.5 rounded-xl text-xs font-bold border text-left flex items-center justify-between transition ${
+                          isSelected
+                            ? `${opt.color} ring-2 ring-emerald-700`
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span>{opt.value}</span>
+                        {isSelected && <CheckCircle2 className="w-4 h-4 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Catatan / Rekomendasi Pengawas
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Catatan Evaluasi / Masukan untuk Madrasah
                 </label>
                 <textarea
                   rows={4}
-                  value={evalForm.supervisor_notes}
-                  onChange={(e) => setEvalForm({ ...evalForm, supervisor_notes: e.target.value })}
-                  placeholder="Tulis catatan verifikasi atau saran perbaikan untuk madrasah..."
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  value={evalComment}
+                  onChange={(e) => setEvalComment(e.target.value)}
+                  placeholder="Tuliskan catatan kelengkapan, temuan, atau saran perbaikan untuk dokumen ini..."
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
               </div>
 
               <div className="pt-2 flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setEvalDoc(null)}
+                  onClick={() => setEvalModalDoc(null)}
                   className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
                 >
                   Batal
@@ -1544,6 +1851,19 @@ export default function App() {
                 <h3 className="font-bold text-sm sm:text-base truncate">{previewDoc.title}</h3>
               </div>
               <div className="flex items-center gap-2 shrink-0">
+                {role === 'supervisor' && (
+                  <button
+                    onClick={() => {
+                      const target = previewDoc;
+                      setPreviewDoc(null);
+                      openEvaluationModal(target);
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-emerald-950 rounded-lg text-xs font-bold"
+                  >
+                    <Award className="w-3.5 h-3.5" />
+                    Beri Evaluasi
+                  </button>
+                )}
                 <a
                   href={previewDoc.file_url}
                   target="_blank"
@@ -1772,7 +2092,7 @@ export default function App() {
         </div>
       )}
 
-      {/* ==================== MODAL UNGGAH MASSAL ==================== */}
+      {/* ==================== MODAL UNGGAH MASSAL (BULK UPLOAD) ==================== */}
       {showBulkModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
@@ -1871,55 +2191,57 @@ export default function App() {
         </div>
       )}
 
-      {/* ==================== MODAL PENGATURAN ==================== */}
+      {/* ==================== MODAL PENGATURAN, LOGO, MENU 3 TINGKAT & MULTI-PENGAWAS ==================== */}
       {showSettingsModal && settingsForm && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
             <div className="px-6 py-4 bg-emerald-950 text-white flex items-center justify-between">
-              <h3 className="font-bold text-base">Pengaturan Madrasah, Logo & Menu Sidebar (3 Tingkat)</h3>
+              <h3 className="font-bold text-base">Pengaturan Madrasah, Menu Sidebar & Daftar Pengawas</h3>
               <button onClick={() => setShowSettingsModal(false)} className="text-emerald-200 hover:text-white">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="flex border-b border-slate-200 bg-slate-50 px-6 gap-4">
+            {/* Tab Navigasi Pengaturan */}
+            <div className="flex overflow-x-auto border-b border-slate-200 bg-slate-50 px-6 gap-4">
               <button
                 type="button"
                 onClick={() => setSettingsTab('umum')}
-                className={`py-3 text-xs font-bold border-b-2 transition ${
+                className={`py-3 text-xs font-bold border-b-2 whitespace-nowrap transition ${
                   settingsTab === 'umum'
                     ? 'border-emerald-700 text-emerald-800'
                     : 'border-transparent text-slate-500 hover:text-slate-800'
                 }`}
               >
-                1. Identitas & Logo Madrasah
+                1. Identitas, Logo & Mode
               </button>
               <button
                 type="button"
                 onClick={() => setSettingsTab('menu')}
-                className={`py-3 text-xs font-bold border-b-2 transition ${
+                className={`py-3 text-xs font-bold border-b-2 whitespace-nowrap transition ${
                   settingsTab === 'menu'
                     ? 'border-emerald-700 text-emerald-800'
                     : 'border-transparent text-slate-500 hover:text-slate-800'
                 }`}
               >
-                2. Kelola Menu, Sub-Menu & Sub-Sub-Menu
+                2. Kelola Menu (3 Tingkat)
               </button>
               <button
                 type="button"
-                onClick={() => setSettingsTab('keamanan')}
-                className={`py-3 text-xs font-bold border-b-2 transition ${
-                  settingsTab === 'keamanan'
+                onClick={() => setSettingsTab('pengawas')}
+                className={`py-3 text-xs font-bold border-b-2 whitespace-nowrap transition ${
+                  settingsTab === 'pengawas'
                     ? 'border-emerald-700 text-emerald-800'
                     : 'border-transparent text-slate-500 hover:text-slate-800'
                 }`}
               >
-                3. Mode & PIN Akses
+                3. Akun Pengawas & PIN ({(settingsForm.supervisors || []).length})
               </button>
             </div>
 
             <form onSubmit={handleSaveSettings} className="flex-1 flex flex-col overflow-hidden">
               <div className="p-6 overflow-y-auto space-y-5 flex-1">
+                {/* TAB 1: IDENTITAS, LOGO & MODE */}
                 {settingsTab === 'umum' && (
                   <div className="space-y-5">
                     <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col sm:flex-row items-center gap-4">
@@ -1937,7 +2259,7 @@ export default function App() {
                       <div className="flex-1 text-center sm:text-left space-y-2">
                         <h4 className="text-xs font-bold text-slate-800">Logo Resmi Madrasah</h4>
                         <p className="text-[11px] text-slate-500">
-                          Format PNG (transparan) atau JPG. Logo akan muncul di Halaman Login, Sidebar Kiri, dan Laporan Cetak.
+                          Format PNG (transparan) atau JPG. Logo tampil di Halaman Login dan Sidebar Kiri.
                         </p>
                         <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                           <label className="px-3.5 py-1.5 bg-emerald-800 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold cursor-pointer">
@@ -1982,145 +2304,7 @@ export default function App() {
                         />
                       </div>
                     </div>
-                  </div>
-                )}
 
-                {settingsTab === 'menu' && (
-                  <div className="space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-emerald-50/70 p-3.5 rounded-xl border border-emerald-200">
-                      <p className="text-xs text-emerald-950">
-                        Klik <b>+ Sub-Menu</b> pada Komponen untuk menambah Indikator (misal 1.1), lalu klik <b>+ Sub-Sub</b> pada Indikator untuk merinci butir bukti fisik (misal 1.1.1, 1.1.2).
-                      </p>
-                      <button
-                        type="button"
-                        onClick={handleAddMainMenu}
-                        className="flex items-center gap-1.5 px-3 py-2 bg-emerald-800 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shrink-0"
-                      >
-                        <FolderPlus className="w-4 h-4" />
-                        Tambah Menu Utama
-                      </button>
-                    </div>
-
-                    <div className="space-y-4">
-                      {settingsForm.components.map((comp, compIdx) => (
-                        <div key={comp.id} className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              value={comp.code}
-                              onChange={(e) => handleUpdateMainMenu(comp.id, 'code', e.target.value)}
-                              className="w-16 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-center text-emerald-800"
-                              placeholder="K1"
-                            />
-                            <input
-                              type="text"
-                              value={comp.name}
-                              onChange={(e) => handleUpdateMainMenu(comp.id, 'name', e.target.value)}
-                              className="flex-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold"
-                              placeholder="Nama Menu Komponen"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleAddSubmenu(comp.id, compIdx)}
-                              className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 rounded-lg text-[11px] font-semibold shrink-0"
-                              title="Tambah Sub-Menu Indikator"
-                            >
-                              <ListPlus className="w-3.5 h-3.5" />
-                              + Sub-Menu
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveMainMenu(comp.id)}
-                              className="p-1.5 text-red-600 hover:bg-red-100 rounded-lg shrink-0"
-                              title="Hapus Menu Utama"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-
-                          <div className="pl-4 border-l-2 border-emerald-300 space-y-2.5">
-                            {(comp.submenus || []).map((sub) => (
-                              <div key={sub.id || sub.code} className="bg-white p-2.5 rounded-xl border border-slate-200 space-y-2">
-                                <div className="flex items-center gap-2">
-                                  <input
-                                    type="text"
-                                    value={sub.code}
-                                    onChange={(e) => handleUpdateSubmenu(comp.id, sub.id, 'code', e.target.value)}
-                                    className="w-16 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-bold text-center text-emerald-900"
-                                    placeholder="1.1"
-                                  />
-                                  <input
-                                    type="text"
-                                    value={sub.name}
-                                    onChange={(e) => handleUpdateSubmenu(comp.id, sub.id, 'name', e.target.value)}
-                                    className="flex-1 px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-semibold"
-                                    placeholder="Nama Indikator / Sub-Menu"
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() => handleAddSubSubmenu(comp.id, sub.id)}
-                                    className="flex items-center gap-1 px-2 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg text-[10.5px] font-bold shrink-0"
-                                    title="Tambah Sub-Menu Tingkat 3"
-                                  >
-                                    <Plus className="w-3 h-3" />
-                                    Sub-Sub
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRemoveSubmenu(comp.id, sub.id)}
-                                    className="p-1 text-slate-400 hover:text-red-600 rounded shrink-0"
-                                    title="Hapus Sub-Menu"
-                                  >
-                                    <X className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-
-                                {Array.isArray(sub.items) && sub.items.length > 0 && (
-                                  <div className="pl-5 border-l-2 border-amber-300 space-y-1.5 pt-1">
-                                    {sub.items.map((item) => (
-                                      <div key={item.id || item.code} className="flex items-center gap-2">
-                                        <CornerDownRight className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                        <input
-                                          type="text"
-                                          value={item.code}
-                                          onChange={(e) =>
-                                            handleUpdateSubSubmenu(comp.id, sub.id, item.id, 'code', e.target.value)
-                                          }
-                                          className="w-16 px-2 py-1 bg-amber-50/60 border border-amber-200 rounded-md text-[10.5px] font-bold text-center text-amber-950"
-                                          placeholder="1.1.1"
-                                        />
-                                        <input
-                                          type="text"
-                                          value={item.name}
-                                          onChange={(e) =>
-                                            handleUpdateSubSubmenu(comp.id, sub.id, item.id, 'name', e.target.value)
-                                          }
-                                          className="flex-1 px-2.5 py-1 bg-amber-50/40 border border-amber-200 rounded-md text-[10.5px]"
-                                          placeholder="Nama Butir Bukti (misal: Dokumen RKJM)"
-                                        />
-                                        <button
-                                          type="button"
-                                          onClick={() => handleRemoveSubSubmenu(comp.id, sub.id, item.id)}
-                                          className="p-1 text-slate-400 hover:text-red-600 rounded shrink-0"
-                                          title="Hapus Butir Bukti"
-                                        >
-                                          <X className="w-3 h-3" />
-                                        </button>
-                                      </div>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {settingsTab === 'keamanan' && (
-                  <div className="space-y-4">
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">Mode Penilaian PKKM</label>
                       <div className="grid grid-cols-2 gap-3">
@@ -2150,39 +2334,251 @@ export default function App() {
                         </button>
                       </div>
                     </div>
+                  </div>
+                )}
 
-                    <div className="grid grid-cols-2 gap-3">
+                {/* TAB 2: KELOLA MENU 3 TINGKAT */}
+                {settingsTab === 'menu' && (
+                  <div className="space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-emerald-50/70 p-3.5 rounded-xl border border-emerald-200">
+                      <p className="text-xs text-emerald-950">
+                        Klik <b>+ Sub-Menu</b> pada Komponen untuk menambah Indikator (1.1), lalu klik <b>+ Sub-Sub</b> untuk merinci butir bukti fisik (1.1.1).
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleAddMainMenu}
+                        className="flex items-center gap-1.5 px-3 py-2 bg-emerald-800 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shrink-0"
+                      >
+                        <FolderPlus className="w-4 h-4" />
+                        Tambah Menu Utama
+                      </button>
+                    </div>
+
+                    <div className="space-y-4">
+                      {settingsForm.components.map((comp, compIdx) => (
+                        <div key={comp.id} className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={comp.code}
+                              onChange={(e) => handleUpdateMainMenu(comp.id, 'code', e.target.value)}
+                              className="w-16 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-center text-emerald-800"
+                            />
+                            <input
+                              type="text"
+                              value={comp.name}
+                              onChange={(e) => handleUpdateMainMenu(comp.id, 'name', e.target.value)}
+                              className="flex-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleAddSubmenu(comp.id, compIdx)}
+                              className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 rounded-lg text-[11px] font-semibold shrink-0"
+                            >
+                              <ListPlus className="w-3.5 h-3.5" />
+                              + Sub-Menu
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveMainMenu(comp.id)}
+                              className="p-1.5 text-red-600 hover:bg-red-100 rounded-lg shrink-0"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          <div className="pl-4 border-l-2 border-emerald-300 space-y-2.5">
+                            {(comp.submenus || []).map((sub) => (
+                              <div key={sub.id || sub.code} className="bg-white p-2.5 rounded-xl border border-slate-200 space-y-2">
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    type="text"
+                                    value={sub.code}
+                                    onChange={(e) => handleUpdateSubmenu(comp.id, sub.id, 'code', e.target.value)}
+                                    className="w-16 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-bold text-center text-emerald-900"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={sub.name}
+                                    onChange={(e) => handleUpdateSubmenu(comp.id, sub.id, 'name', e.target.value)}
+                                    className="flex-1 px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-semibold"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => handleAddSubSubmenu(comp.id, sub.id)}
+                                    className="flex items-center gap-1 px-2 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg text-[10.5px] font-bold shrink-0"
+                                  >
+                                    <Plus className="w-3 h-3" />
+                                    Sub-Sub
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveSubmenu(comp.id, sub.id)}
+                                    className="p-1 text-slate-400 hover:text-red-600 rounded shrink-0"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+
+                                {Array.isArray(sub.items) && sub.items.length > 0 && (
+                                  <div className="pl-5 border-l-2 border-amber-300 space-y-1.5 pt-1">
+                                    {sub.items.map((item) => (
+                                      <div key={item.id || item.code} className="flex items-center gap-2">
+                                        <CornerDownRight className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                        <input
+                                          type="text"
+                                          value={item.code}
+                                          onChange={(e) =>
+                                            handleUpdateSubSubmenu(comp.id, sub.id, item.id, 'code', e.target.value)
+                                          }
+                                          className="w-16 px-2 py-1 bg-amber-50/60 border border-amber-200 rounded-md text-[10.5px] font-bold text-center text-amber-950"
+                                        />
+                                        <input
+                                          type="text"
+                                          value={item.name}
+                                          onChange={(e) =>
+                                            handleUpdateSubSubmenu(comp.id, sub.id, item.id, 'name', e.target.value)
+                                          }
+                                          className="flex-1 px-2.5 py-1 bg-amber-50/40 border border-amber-200 rounded-md text-[10.5px]"
+                                        />
+                                        <button
+                                          type="button"
+                                          onClick={() => handleRemoveSubSubmenu(comp.id, sub.id, item.id)}
+                                          className="p-1 text-slate-400 hover:text-red-600 rounded shrink-0"
+                                        >
+                                          <X className="w-3 h-3" />
+                                        </button>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* TAB 3: MULTI-PENGAWAS & PIN AKSES */}
+                {settingsTab === 'pengawas' && (
+                  <div className="space-y-5">
+                    {/* PIN Admin & Saklar Global Pengawas */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 bg-slate-50 border border-slate-200 rounded-2xl">
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">PIN Admin Madrasah</label>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">PIN Login Admin Madrasah</label>
                         <input
                           type="text"
                           value={settingsForm.admin_pin}
                           onChange={(e) => setSettingsForm({ ...settingsForm, admin_pin: e.target.value })}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold"
+                          className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold"
                         />
                       </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">PIN Pengawas</label>
+                      <div className="flex items-center justify-between p-3 bg-white rounded-xl border border-slate-200">
+                        <div>
+                          <div className="text-xs font-bold text-slate-800">Buka Akses Semua Pengawas</div>
+                          <div className="text-[11px] text-slate-500">Matikan jika masa penilaian selesai</div>
+                        </div>
                         <input
-                          type="text"
-                          value={settingsForm.supervisor_pin}
-                          onChange={(e) => setSettingsForm({ ...settingsForm, supervisor_pin: e.target.value })}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold"
+                          type="checkbox"
+                          checked={settingsForm.supervisor_active}
+                          onChange={(e) => setSettingsForm({ ...settingsForm, supervisor_active: e.target.checked })}
+                          className="w-4 h-4 accent-emerald-700"
                         />
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200">
-                      <div>
-                        <div className="text-xs font-bold text-slate-700">Aktifkan Akses Pengawas</div>
-                        <div className="text-[11px] text-slate-500">Izinkan Pengawas login menggunakan PIN Pengawas</div>
+                    {/* Form Tambah Pengawas Baru */}
+                    <div className="p-4 bg-emerald-50/60 border border-emerald-200 rounded-2xl space-y-3">
+                      <h4 className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
+                        <Users className="w-4 h-4 text-emerald-700" />
+                        Tambah Akun Pengawas Baru
+                      </h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                        <input
+                          type="text"
+                          value={newSupName}
+                          onChange={(e) => setNewSupName(e.target.value)}
+                          placeholder="Nama Lengkap & Gelar Pengawas"
+                          className="sm:col-span-5 px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={newSupNip}
+                          onChange={(e) => setNewSupNip(e.target.value)}
+                          placeholder="NIP (Opsional)"
+                          className="sm:col-span-3 px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs"
+                        />
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={newSupPin}
+                          onChange={(e) => setNewSupPin(e.target.value)}
+                          placeholder="PIN Khusus (mis. 112233)"
+                          className="sm:col-span-2 px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddSupervisor}
+                          className="sm:col-span-2 py-2 px-3 bg-emerald-800 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Tambah
+                        </button>
                       </div>
-                      <input
-                        type="checkbox"
-                        checked={settingsForm.supervisor_active}
-                        onChange={(e) => setSettingsForm({ ...settingsForm, supervisor_active: e.target.checked })}
-                        className="w-4 h-4 accent-emerald-700"
-                      />
+                    </div>
+
+                    {/* Tabel Daftar Pengawas */}
+                    <div className="space-y-2">
+                      <h4 className="text-xs font-bold text-slate-700">
+                        Daftar Pengawas Terdaftar ({(settingsForm.supervisors || []).length})
+                      </h4>
+
+                      {(settingsForm.supervisors || []).length === 0 ? (
+                        <div className="p-6 text-center bg-slate-50 border border-dashed border-slate-300 rounded-2xl text-xs text-slate-500">
+                          Belum ada pengawas khusus yang ditambahkan. Tambahkan nama dan PIN tiap pengawas di atas agar evaluasi tercatat atas nama masing-masing pengawas.
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          {(settingsForm.supervisors || []).map((sup) => (
+                            <div
+                              key={sup.id}
+                              className="p-3 bg-white border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                            >
+                              <div>
+                                <div className="text-xs font-bold text-slate-800">{sup.name}</div>
+                                <div className="text-[11px] text-slate-500 flex items-center gap-3 mt-0.5">
+                                  {sup.nip && <span>NIP: {sup.nip}</span>}
+                                  <span>
+                                    PIN Akses: <strong className="font-mono text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded">{sup.pin}</strong>
+                                  </span>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 self-end sm:self-center">
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleSupervisorItemActive(sup.id)}
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
+                                    sup.active !== false
+                                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                      : 'bg-slate-100 text-slate-500 border-slate-200'
+                                  }`}
+                                >
+                                  {sup.active !== false ? 'Aktif' : 'Nonaktif'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveSupervisor(sup.id)}
+                                  className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg"
+                                  title="Hapus Pengawas"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
