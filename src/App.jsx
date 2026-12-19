@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   BookOpen, Lock, LogOut, Settings, FileText, ExternalLink,
-  Trash2, Edit3, Plus, Search, CheckCircle2, AlertCircle, Printer,
+  Trash2, Edit3, Plus, Search, CheckCircle2, AlertCircle,
   ChevronRight, ChevronDown, FolderOpen, Link as LinkIcon, Eye, X,
   Save, Shield, Layers, UploadCloud, Menu, Image as ImageIcon,
-  FolderPlus, ListPlus, CornerDownRight, UserCheck, Users, MessageSquare,
+  FolderPlus, CornerDownRight, UserCheck, Users, MessageSquare,
   Download, Award
 } from 'lucide-react';
 import jsPDF from 'jspdf';
@@ -31,113 +31,205 @@ const DEFAULT_COMPONENTS = [
     id: 1,
     code: 'K1',
     name: 'Usaha Pengembangan Madrasah',
-    submenus: [
-      { id: '1.1', code: '1.1', name: 'Mengembangkan madrasah sesuai dengan kebutuhan', items: [] },
-      { id: '1.2', code: '1.2', name: 'Mengelola perubahan dan pengembangan madrasah', items: [] },
-      { id: '1.3', code: '1.3', name: 'Mengelola hubungan antara madrasah dan masyarakat', items: [] },
-      { id: '1.4', code: '1.4', name: 'Mengelola pencapaian 8 SNP', items: [] },
-      { id: '1.5', code: '1.5', name: 'Mengelola unit layanan khusus madrasah', items: [] },
-      { id: '1.6', code: '1.6', name: 'Mengelola sistem informasi madrasah', items: [] },
-      { id: '1.7', code: '1.7', name: 'Memanfaatkan kemajuan teknologi informasi', items: [] }
+    children: [
+      { id: '1.1', code: '1.1', name: 'Mengembangkan madrasah sesuai dengan kebutuhan', children: [] },
+      { id: '1.2', code: '1.2', name: 'Mengelola perubahan dan pengembangan madrasah', children: [] },
+      { id: '1.3', code: '1.3', name: 'Mengelola hubungan antara madrasah dan masyarakat', children: [] },
+      { id: '1.4', code: '1.4', name: 'Mengelola pencapaian 8 SNP', children: [] },
+      { id: '1.5', code: '1.5', name: 'Mengelola unit layanan khusus madrasah', children: [] },
+      { id: '1.6', code: '1.6', name: 'Mengelola sistem informasi madrasah', children: [] },
+      { id: '1.7', code: '1.7', name: 'Memanfaatkan kemajuan teknologi informasi', children: [] }
     ]
   },
   {
     id: 2,
     code: 'K2',
     name: 'Pelaksanaan Tugas Manajerial',
-    submenus: [
-      { id: '2.1', code: '2.1', name: 'Menyusun perencanaan madrasah', items: [] },
-      { id: '2.2', code: '2.2', name: 'Memimpin madrasah dalam pendayagunaan sumber daya', items: [] },
-      { id: '2.3', code: '2.3', name: 'Menciptakan budaya dan iklim madrasah yang kondusif', items: [] },
-      { id: '2.4', code: '2.4', name: 'Mengelola guru dan staf dalam pendayagunaan SDM', items: [] },
-      { id: '2.5', code: '2.5', name: 'Mengelola sarana dan prasarana madrasah', items: [] },
-      { id: '2.6', code: '2.6', name: 'Mengelola peserta didik', items: [] },
-      { id: '2.7', code: '2.7', name: 'Mengelola pengembangan kurikulum dan pembelajaran', items: [] },
-      { id: '2.8', code: '2.8', name: 'Mengelola keuangan madrasah', items: [] },
-      { id: '2.9', code: '2.9', name: 'Mengelola ketatausahaan madrasah', items: [] },
-      { id: '2.10', code: '2.10', name: 'Melakukan monitoring, evaluasi, dan pelaporan', items: [] }
+    children: [
+      { id: '2.1', code: '2.1', name: 'Menyusun perencanaan madrasah', children: [] },
+      { id: '2.2', code: '2.2', name: 'Memimpin madrasah dalam pendayagunaan sumber daya', children: [] },
+      { id: '2.3', code: '2.3', name: 'Menciptakan budaya dan iklim madrasah yang kondusif', children: [] },
+      { id: '2.4', code: '2.4', name: 'Mengelola guru dan staf dalam pendayagunaan SDM', children: [] },
+      { id: '2.5', code: '2.5', name: 'Mengelola sarana dan prasarana madrasah', children: [] },
+      { id: '2.6', code: '2.6', name: 'Mengelola peserta didik', children: [] },
+      { id: '2.7', code: '2.7', name: 'Mengelola pengembangan kurikulum dan pembelajaran', children: [] },
+      { id: '2.8', code: '2.8', name: 'Mengelola keuangan madrasah', children: [] },
+      { id: '2.9', code: '2.9', name: 'Mengelola ketatausahaan madrasah', children: [] },
+      { id: '2.10', code: '2.10', name: 'Melakukan monitoring, evaluasi, dan pelaporan', children: [] }
     ]
   },
   {
     id: 3,
     code: 'K3',
     name: 'Pengembangan Kewirausahaan',
-    submenus: [
-      { id: '3.1', code: '3.1', name: 'Menciptakan inovasi yang berguna bagi madrasah', items: [] },
-      { id: '3.2', code: '3.2', name: 'Bekerja keras untuk mencapai keberhasilan madrasah', items: [] },
-      { id: '3.3', code: '3.3', name: 'Memiliki motivasi yang kuat untuk sukses', items: [] },
-      { id: '3.4', code: '3.4', name: 'Pantang menyerah dan selalu mencari solusi terbaik', items: [] },
-      { id: '3.5', code: '3.5', name: 'Memiliki naluri kewirausahaan dalam mengelola kegiatan', items: [] }
+    children: [
+      { id: '3.1', code: '3.1', name: 'Menciptakan inovasi yang berguna bagi madrasah', children: [] },
+      { id: '3.2', code: '3.2', name: 'Bekerja keras untuk mencapai keberhasilan madrasah', children: [] },
+      { id: '3.3', code: '3.3', name: 'Memiliki motivasi yang kuat untuk sukses', children: [] },
+      { id: '3.4', code: '3.4', name: 'Pantang menyerah dan selalu mencari solusi terbaik', children: [] },
+      { id: '3.5', code: '3.5', name: 'Memiliki naluri kewirausahaan dalam mengelola kegiatan', children: [] }
     ]
   },
   {
     id: 4,
     code: 'K4',
     name: 'Supervisi kepada Guru dan Tenaga Kependidikan',
-    submenus: [
-      { id: '4.1', code: '4.1', name: 'Menyusun program supervisi akademik', items: [] },
-      { id: '4.2', code: '4.2', name: 'Melaksanakan supervisi akademik terhadap guru', items: [] },
-      { id: '4.3', code: '4.3', name: 'Menilai dan menindaklanjuti kegiatan supervisi', items: [] },
-      { id: '4.4', code: '4.4', name: 'Melaksanakan supervisi tenaga kependidikan', items: [] }
+    children: [
+      { id: '4.1', code: '4.1', name: 'Menyusun program supervisi akademik', children: [] },
+      { id: '4.2', code: '4.2', name: 'Melaksanakan supervisi akademik terhadap guru', children: [] },
+      { id: '4.3', code: '4.3', name: 'Menilai dan menindaklanjuti kegiatan supervisi', children: [] },
+      { id: '4.4', code: '4.4', name: 'Melaksanakan supervisi tenaga kependidikan', children: [] }
     ]
   },
   {
     id: 5,
     code: 'K5',
     name: 'Hasil Kinerja Kepala Madrasah',
-    submenus: [
-      { id: '5.1', code: '5.1', name: 'Prestasi peserta didik', items: [] },
-      { id: '5.2', code: '5.2', name: 'Prestasi pendidik dan tenaga kependidikan', items: [] },
-      { id: '5.3', code: '5.3', name: 'Prestasi madrasah', items: [] },
-      { id: '5.4', code: '5.4', name: 'Prestasi kepala madrasah', items: [] }
+    children: [
+      { id: '5.1', code: '5.1', name: 'Prestasi peserta didik', children: [] },
+      { id: '5.2', code: '5.2', name: 'Prestasi pendidik dan tenaga kependidikan', children: [] },
+      { id: '5.3', code: '5.3', name: 'Prestasi madrasah', children: [] },
+      { id: '5.4', code: '5.4', name: 'Prestasi kepala madrasah', children: [] }
     ]
   }
 ];
 
-const normalizeComponents = (rawComponents) => {
-  if (!Array.isArray(rawComponents) || rawComponents.length === 0) return DEFAULT_COMPONENTS;
-  return rawComponents.map((comp, idx) => {
-    if (Array.isArray(comp.submenus)) {
-      return {
-        ...comp,
-        submenus: comp.submenus.map((sub) => ({
-          ...sub,
-          items: Array.isArray(sub.items) ? sub.items : []
-        }))
-      };
-    }
-    const count = comp.targetCount || 4;
-    const generatedSubmenus = Array.from({ length: count }, (_, i) => ({
-      id: `${idx + 1}.${i + 1}`,
-      code: `${idx + 1}.${i + 1}`,
-      name: `Indikator ${idx + 1}.${i + 1}`,
-      items: []
-    }));
+// ==================== HELPER REKURSIF (UNLIMITED NESTING) ====================
+
+// Konversi otomatis data lama (submenus / items) menjadi struktur rekursif (children)
+const normalizeTree = (nodes) => {
+  if (!Array.isArray(nodes)) return [];
+  return nodes.map((node, idx) => {
+    const rawChildren = Array.isArray(node.children)
+      ? node.children
+      : Array.isArray(node.submenus)
+      ? node.submenus
+      : Array.isArray(node.items)
+      ? node.items
+      : [];
+
     return {
-      id: comp.id || idx + 1,
-      code: comp.code || `K${idx + 1}`,
-      name: comp.name || `Komponen ${idx + 1}`,
-      submenus: generatedSubmenus
+      id: node.id !== undefined ? node.id : `node-${Date.now()}-${idx}`,
+      code: node.code || `${idx + 1}`,
+      name: node.name || `Menu ${idx + 1}`,
+      children: normalizeTree(rawChildren)
     };
   });
 };
 
-const getFlattenedCodeOptions = (comp) => {
-  if (!comp || !Array.isArray(comp.submenus)) return [];
-  const options = [];
-  comp.submenus.forEach((sub) => {
-    options.push({ code: sub.code, label: `${sub.code} — ${sub.name}` });
-    if (Array.isArray(sub.items)) {
-      sub.items.forEach((item) => {
-        options.push({ code: item.code, label: `   ↳ ${item.code} — ${item.name}` });
-      });
+const normalizeComponents = (rawComponents) => {
+  if (!Array.isArray(rawComponents) || rawComponents.length === 0) return DEFAULT_COMPONENTS;
+  return normalizeTree(rawComponents);
+};
+
+// Kumpulkan seluruh kode dari sebuah node beserta seluruh keturunannya (untuk filter & badge hitung)
+const collectAllCodes = (node) => {
+  const codes = [String(node.code).trim()];
+  if (Array.isArray(node.children)) {
+    node.children.forEach((child) => {
+      codes.push(...collectAllCodes(child));
+    });
+  }
+  return codes;
+};
+
+// Ratakan seluruh cabang menu menjadi opsi dropdown dengan indentasi visual
+const getFlattenedOptions = (nodes, depth = 0) => {
+  const result = [];
+  if (!Array.isArray(nodes)) return result;
+  nodes.forEach((node) => {
+    const prefix = depth > 0 ? `${'   '.repeat(depth)}↳ ` : '';
+    result.push({
+      code: node.code,
+      label: `${prefix}${node.code} — ${node.name}`,
+      depth
+    });
+    if (Array.isArray(node.children) && node.children.length > 0) {
+      result.push(...getFlattenedOptions(node.children, depth + 1));
     }
   });
-  return options;
+  return result;
+};
+
+// Hitung jumlah leaf node (butir paling ujung) untuk kalkulasi progres
+const countLeafNodes = (nodes) => {
+  if (!Array.isArray(nodes) || nodes.length === 0) return 0;
+  return nodes.reduce((sum, node) => {
+    if (!Array.isArray(node.children) || node.children.length === 0) {
+      return sum + 1;
+    }
+    return sum + countLeafNodes(node.children);
+  }, 0);
+};
+
+// Cari jejak breadcrumb dari node berdasarkan kode
+const findNodePathByCode = (nodes, targetCode, currentPath = []) => {
+  if (!Array.isArray(nodes)) return null;
+  for (const node of nodes) {
+    const nextPath = [...currentPath, node];
+    if (String(node.code).trim() === String(targetCode).trim()) {
+      return nextPath;
+    }
+    if (Array.isArray(node.children) && node.children.length > 0) {
+      const found = findNodePathByCode(node.children, targetCode, nextPath);
+      if (found) return found;
+    }
+  }
+  return null;
+};
+
+// Mutasi pohon rekursif: tambah anak menu
+const addChildInTree = (nodes, targetId, parentIdxFallback = 1) => {
+  return nodes.map((node, idx) => {
+    if (node.id === targetId) {
+      const children = Array.isArray(node.children) ? node.children : [];
+      const nextNum = children.length + 1;
+      const baseCode = String(node.code || parentIdxFallback).replace(/^K/i, '');
+      const newCode = `${baseCode}.${nextNum}`;
+      return {
+        ...node,
+        children: [
+          ...children,
+          {
+            id: `node-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            code: newCode,
+            name: `Sub-Menu ${newCode}`,
+            children: []
+          }
+        ]
+      };
+    }
+    if (Array.isArray(node.children) && node.children.length > 0) {
+      return { ...node, children: addChildInTree(node.children, targetId, idx + 1) };
+    }
+    return node;
+  });
+};
+
+// Mutasi pohon rekursif: ubah code atau name
+const updateNodeInTree = (nodes, targetId, field, value) => {
+  return nodes.map((node) => {
+    if (node.id === targetId) {
+      return { ...node, [field]: value };
+    }
+    if (Array.isArray(node.children) && node.children.length > 0) {
+      return { ...node, children: updateNodeInTree(node.children, targetId, field, value) };
+    }
+    return node;
+  });
+};
+
+// Mutasi pohon rekursif: hapus node beserta seluruh cabangnya
+const removeNodeInTree = (nodes, targetId) => {
+  return nodes
+    .filter((node) => node.id !== targetId)
+    .map((node) => ({
+      ...node,
+      children: Array.isArray(node.children) ? removeNodeInTree(node.children, targetId) : []
+    }));
 };
 
 export default function App() {
-  // Sesi Login Tersimpan: { role: 'admin' | 'supervisor', supervisorId?: string, supervisorName?: string } | null
   const [session, setSession] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_SESSION_KEY);
@@ -153,7 +245,6 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(true);
   const [dbError, setDbError] = useState(false);
 
-  // Pengaturan Aplikasi
   const [settings, setSettings] = useState({
     madrasah_name: 'MI Salafiyah Wareng',
     assessment_year: '2026',
@@ -166,15 +257,13 @@ export default function App() {
     components: DEFAULT_COMPONENTS
   });
 
-  // Dokumen PKKM
   const [documents, setDocuments] = useState([]);
 
-  // Navigasi Sidebar & Filter (3 Tingkat)
+  // Navigasi Sidebar Rekursif
   const [selectedComponent, setSelectedComponent] = useState('ALL');
-  const [selectedSubmenu, setSelectedSubmenu] = useState('ALL');
-  const [selectedLevel, setSelectedLevel] = useState('ALL');
-  const [expandedMenus, setExpandedMenus] = useState({ 1: true, 2: false, 3: false, 4: false, 5: false });
-  const [expandedSubmenus, setExpandedSubmenus] = useState({});
+  const [selectedNodeCode, setSelectedNodeCode] = useState('ALL');
+  const [selectedNodeCodesSet, setSelectedNodeCodesSet] = useState(null); // Set kode node + seluruh turunannya
+  const [expandedNodes, setExpandedNodes] = useState({ 1: true });
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -183,7 +272,7 @@ export default function App() {
   const [editingDoc, setEditingDoc] = useState(null);
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
-  const [settingsTab, setSettingsTab] = useState('umum'); // 'umum' | 'menu' | 'pengawas'
+  const [settingsTab, setSettingsTab] = useState('umum');
   const [previewDoc, setPreviewDoc] = useState(null);
 
   // Modal Evaluasi Pengawas
@@ -192,7 +281,7 @@ export default function App() {
   const [evalComment, setEvalComment] = useState('');
   const [isSavingEval, setIsSavingEval] = useState(false);
 
-  // Form Tambah Pengawas Baru di Pengaturan
+  // Form Tambah Pengawas
   const [newSupName, setNewSupName] = useState('');
   const [newSupNip, setNewSupNip] = useState('');
   const [newSupPin, setNewSupPin] = useState('');
@@ -223,7 +312,6 @@ export default function App() {
     fetchInitialData();
   }, []);
 
-  // Sinkronisasi & Validasi Sesi Tersimpan terhadap database terbaru
   useEffect(() => {
     if (isLoading || dbError || !session) return;
 
@@ -291,21 +379,13 @@ export default function App() {
     }
   };
 
-  // Komponen aktif sesuai mode
   const activeComponents = useMemo(() => {
     const allComps = normalizeComponents(settings.components);
     return settings.mode === 'tahunan' ? allComps.slice(0, 4) : allComps;
   }, [settings.components, settings.mode]);
 
   const totalTargetIndicators = useMemo(() => {
-    return activeComponents.reduce((sum, c) => {
-      const subs = c.submenus || [];
-      const subTotal = subs.reduce((sSum, sub) => {
-        const subItems = sub.items || [];
-        return sSum + (subItems.length > 0 ? subItems.length : 1);
-      }, 0);
-      return sum + subTotal;
-    }, 0);
+    return countLeafNodes(activeComponents);
   }, [activeComponents]);
 
   const completedIndicatorsCount = useMemo(() => {
@@ -330,14 +410,9 @@ export default function App() {
       if (selectedComponent !== 'ALL' && doc.component_id !== Number(selectedComponent)) {
         return false;
       }
-      if (selectedSubmenu !== 'ALL') {
-        const docCode = doc.indicator_code.trim();
-        const selCode = selectedSubmenu.trim();
-        if (selectedLevel === 'SUB') {
-          const isMatch = docCode === selCode || docCode.startsWith(`${selCode}.`);
-          if (!isMatch) return false;
-        } else {
-          if (docCode !== selCode) return false;
+      if (selectedNodeCode !== 'ALL' && selectedNodeCodesSet) {
+        if (!selectedNodeCodesSet.has(doc.indicator_code.trim())) {
+          return false;
         }
       }
       if (searchQuery.trim() !== '') {
@@ -350,9 +425,9 @@ export default function App() {
       }
       return true;
     });
-  }, [documents, activeComponents, selectedComponent, selectedSubmenu, selectedLevel, searchQuery]);
+  }, [documents, activeComponents, selectedComponent, selectedNodeCode, selectedNodeCodesSet, searchQuery]);
 
-  // ==================== LOGIN & LOGOUT DENGAN LOCALSTORAGE ====================
+  // ==================== LOGIN & LOGOUT ====================
   const saveSession = (newSession) => {
     setSession(newSession);
     try {
@@ -382,7 +457,6 @@ export default function App() {
       return;
     }
 
-    // Cek daftar multi-pengawas terlebih dahulu
     const supList = Array.isArray(settings.supervisors) ? settings.supervisors : [];
     const matchedSup = supList.find((s) => s.pin === enteredPin);
 
@@ -401,7 +475,6 @@ export default function App() {
       return;
     }
 
-    // Fallback jika daftar multi-pengawas masih kosong dan memakai PIN pengawas cadangan
     if (supList.length === 0 && enteredPin === settings.supervisor_pin) {
       if (!settings.supervisor_active) {
         setLoginError('Akses Pengawas sedang dinonaktifkan oleh Admin Madrasah.');
@@ -420,7 +493,7 @@ export default function App() {
     setLoginError('PIN tidak dikenali. Silakan periksa kembali PIN Anda.');
   };
 
-  // ==================== EVALUASI PENGAWAS (TANPA ANGKA, PER PENGAWAS) ====================
+  // ==================== EVALUASI PENGAWAS ====================
   const openEvaluationModal = (doc) => {
     const existingList = Array.isArray(doc.evaluations) ? doc.evaluations : [];
     const myEval = existingList.find((ev) => ev.supervisor_id === session?.supervisorId);
@@ -468,11 +541,10 @@ export default function App() {
     }
   };
 
-  // ==================== UNDUH REKAP PENILAIAN (FORMAT PDF) ====================
+  // ==================== UNDUH REKAP PDF ====================
   const handleDownloadRecapPDF = () => {
     const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
 
-    // Header Rekap
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(14);
     doc.text(
@@ -483,11 +555,7 @@ export default function App() {
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
-    doc.text(
-      `${settings.madrasah_name} — Tahun Penilaian ${settings.assessment_year}`,
-      14,
-      22
-    );
+    doc.text(`${settings.madrasah_name} — Tahun Penilaian ${settings.assessment_year}`, 14, 22);
     doc.setFontSize(8.5);
     doc.setTextColor(100);
     doc.text(
@@ -501,7 +569,6 @@ export default function App() {
     );
     doc.setTextColor(0);
 
-    // Siapkan baris tabel
     const activeIds = new Set(activeComponents.map((c) => c.id));
     const sortedDocs = [...documents]
       .filter((d) => activeIds.has(d.component_id))
@@ -560,23 +627,13 @@ export default function App() {
       ]],
       body: tableRows,
       theme: 'grid',
-      styles: {
-        fontSize: 8.5,
-        cellPadding: 2.8,
-        valign: 'top',
-        overflow: 'linebreak'
-      },
-      headStyles: {
-        fillColor: [6, 78, 59], // emerald-900
-        textColor: [255, 255, 255],
-        fontStyle: 'bold',
-        halign: 'center'
-      },
+      styles: { fontSize: 8.5, cellPadding: 2.8, valign: 'top', overflow: 'linebreak' },
+      headStyles: { fillColor: [6, 78, 59], textColor: [255, 255, 255], fontStyle: 'bold', halign: 'center' },
       columnStyles: {
         0: { cellWidth: 10, halign: 'center' },
         1: { cellWidth: 42 },
-        2: { cellWidth: 16, halign: 'center', fontStyle: 'bold' },
-        3: { cellWidth: 62 },
+        2: { cellWidth: 18, halign: 'center', fontStyle: 'bold' },
+        3: { cellWidth: 60 },
         4: { cellWidth: 38 },
         5: { cellWidth: 26, halign: 'center', fontStyle: 'bold' },
         6: { cellWidth: 75 }
@@ -597,63 +654,143 @@ export default function App() {
     doc.save(`Rekap_Penilaian_PKKM_${safeMadrasahName}_${settings.assessment_year}.pdf`);
   };
 
-  // Toggle Expand Menu & Submenu di Sidebar
-  const toggleMenuExpand = (compId, e) => {
+  // ==================== NAVIGASI SIDEBAR REKURSIF ====================
+  const toggleNodeExpand = (nodeId, e) => {
     if (e) e.stopPropagation();
-    setExpandedMenus((prev) => ({ ...prev, [compId]: !prev[compId] }));
-  };
-
-  const toggleSubmenuExpand = (subKey, e) => {
-    if (e) e.stopPropagation();
-    setExpandedSubmenus((prev) => ({ ...prev, [subKey]: !prev[subKey] }));
+    setExpandedNodes((prev) => ({ ...prev, [nodeId]: !prev[nodeId] }));
   };
 
   const handleSelectAllMenu = () => {
     setSelectedComponent('ALL');
-    setSelectedSubmenu('ALL');
-    setSelectedLevel('ALL');
+    setSelectedNodeCode('ALL');
+    setSelectedNodeCodesSet(null);
     setMobileSidebarOpen(false);
   };
 
-  const handleSelectComponentMenu = (compId) => {
+  const handleSelectTreeNode = (compId, node, depth) => {
     setSelectedComponent(compId);
-    setSelectedSubmenu('ALL');
-    setSelectedLevel('COMP');
-    setExpandedMenus((prev) => ({ ...prev, [compId]: true }));
-    setMobileSidebarOpen(false);
-  };
-
-  const handleSelectSubmenu = (compId, subCode, subKey) => {
-    setSelectedComponent(compId);
-    setSelectedSubmenu(subCode);
-    setSelectedLevel('SUB');
-    if (subKey) {
-      setExpandedSubmenus((prev) => ({ ...prev, [subKey]: true }));
+    if (depth === 0) {
+      setSelectedNodeCode('ALL');
+      setSelectedNodeCodesSet(null);
+    } else {
+      setSelectedNodeCode(node.code);
+      setSelectedNodeCodesSet(new Set(collectAllCodes(node)));
+    }
+    if (Array.isArray(node.children) && node.children.length > 0) {
+      setExpandedNodes((prev) => ({ ...prev, [node.id]: true }));
     }
     setMobileSidebarOpen(false);
   };
 
-  const handleSelectSubSubmenu = (compId, itemCode) => {
-    setSelectedComponent(compId);
-    setSelectedSubmenu(itemCode);
-    setSelectedLevel('ITEM');
-    setMobileSidebarOpen(false);
+  // Komponen Rekursif Sidebar Item
+  const renderSidebarTree = (nodes, compId, compDocs, depth = 0) => {
+    return nodes.map((node) => {
+      const hasChildren = Array.isArray(node.children) && node.children.length > 0;
+      const isExpanded = !!expandedNodes[node.id];
+      const allDescendantCodes = new Set(collectAllCodes(node));
+      const docsCount = compDocs.filter((d) =>
+        depth === 0 ? true : allDescendantCodes.has(d.indicator_code.trim())
+      ).length;
+
+      const isActive =
+        Number(selectedComponent) === compId &&
+        ((depth === 0 && selectedNodeCode === 'ALL') ||
+          (depth > 0 && selectedNodeCode.trim() === String(node.code).trim()));
+
+      // Gaya visual menyesuaikan kedalaman tingkat
+      let containerStyle = '';
+      if (depth === 0) {
+        containerStyle = isActive
+          ? 'bg-emerald-700 text-white shadow-sm text-xs font-semibold py-2.5 px-3 rounded-xl'
+          : Number(selectedComponent) === compId
+          ? 'bg-emerald-900 text-white text-xs font-semibold py-2.5 px-3 rounded-xl'
+          : 'text-emerald-100 hover:bg-emerald-900/60 text-xs font-semibold py-2.5 px-3 rounded-xl';
+      } else if (depth === 1) {
+        containerStyle = isActive
+          ? 'bg-amber-400 text-emerald-950 font-bold shadow-xs text-[11px] py-1.5 px-2.5 rounded-lg'
+          : 'text-emerald-200/90 hover:bg-emerald-900/60 hover:text-white text-[11px] py-1.5 px-2.5 rounded-lg';
+      } else {
+        containerStyle = isActive
+          ? 'bg-teal-400 text-emerald-950 font-bold shadow-xs text-[10.5px] py-1 px-2 rounded-md'
+          : 'text-emerald-300/90 hover:bg-emerald-900/70 hover:text-white text-[10.5px] py-1 px-2 rounded-md';
+      }
+
+      return (
+        <div key={node.id} className="space-y-1">
+          <div
+            onClick={() => handleSelectTreeNode(compId, node, depth)}
+            className={`w-full flex items-center justify-between cursor-pointer transition ${containerStyle}`}
+          >
+            <div className="flex items-start gap-2 min-w-0 pr-1">
+              {depth === 0 ? (
+                <span className="px-1.5 py-0.5 bg-amber-400/20 text-amber-300 rounded text-[10px] font-bold shrink-0 mt-0.5">
+                  {node.code}
+                </span>
+              ) : (
+                <span className="font-bold shrink-0">{node.code}</span>
+              )}
+              <span className={depth === 0 ? 'leading-snug line-clamp-2' : 'truncate'}>
+                {node.name}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              {docsCount > 0 && (
+                <span
+                  className={`px-1.5 rounded-full text-[10px] font-bold ${
+                    isActive
+                      ? 'bg-emerald-950 text-amber-300'
+                      : 'bg-emerald-800/80 text-emerald-200'
+                  }`}
+                >
+                  {docsCount}
+                </span>
+              )}
+              {hasChildren && (
+                <button
+                  onClick={(e) => toggleNodeExpand(node.id, e)}
+                  className={`p-0.5 rounded ${
+                    isActive && depth > 0
+                      ? 'hover:bg-black/10 text-emerald-950'
+                      : 'hover:bg-emerald-800 text-emerald-300'
+                  }`}
+                >
+                  {isExpanded ? (
+                    <ChevronDown className={depth === 0 ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
+                  ) : (
+                    <ChevronRight className={depth === 0 ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {hasChildren && isExpanded && (
+            <div
+              className={`ml-3 pl-2.5 border-l space-y-1 py-0.5 ${
+                depth === 0 ? 'border-emerald-800' : 'border-emerald-700/70'
+              }`}
+            >
+              {renderSidebarTree(node.children, compId, compDocs, depth + 1)}
+            </div>
+          )}
+        </div>
+      );
+    });
   };
 
-  // Buka Modal Tambah / Edit Dokumen
+  // ==================== BUKA MODAL DOKUMEN ====================
   const openAddModal = () => {
     const defaultCompId = selectedComponent !== 'ALL' ? Number(selectedComponent) : (activeComponents[0]?.id || 1);
     const targetComp = activeComponents.find((c) => c.id === defaultCompId) || activeComponents[0];
-    const firstSub = targetComp?.submenus?.[0];
-    const defaultSubCode = selectedSubmenu !== 'ALL'
-      ? selectedSubmenu
-      : (firstSub?.items?.[0]?.code || firstSub?.code || `${defaultCompId}.1`);
+    const opts = getFlattenedOptions(targetComp?.children || []);
+    const defaultCode = selectedNodeCode !== 'ALL' ? selectedNodeCode : (opts[0]?.code || `${defaultCompId}.1`);
 
     setEditingDoc(null);
     setSelectedFile(null);
     setDocForm({
       component_id: defaultCompId,
-      indicator_code: defaultSubCode,
+      indicator_code: defaultCode,
       title: '',
       file_type: 'pdf',
       file_url: '',
@@ -678,7 +815,6 @@ export default function App() {
     setShowDocModal(true);
   };
 
-  // Simpan Dokumen Tunggal
   const handleSaveDocument = async (e) => {
     e.preventDefault();
     if (!docForm.title.trim() || !docForm.indicator_code.trim()) return;
@@ -747,7 +883,6 @@ export default function App() {
     }
   };
 
-  // Hapus Dokumen
   const handleDeleteDocument = async (doc) => {
     if (!window.confirm(`Hapus dokumen "${doc.title}"?`)) return;
     try {
@@ -762,7 +897,7 @@ export default function App() {
     }
   };
 
-  // Bulk Upload Handlers
+  // ==================== BULK UPLOAD ====================
   const handleBulkFileSelect = (e) => {
     const files = Array.from(e.target.files || []);
     const compId = selectedComponent !== 'ALL' ? Number(selectedComponent) : 1;
@@ -770,7 +905,7 @@ export default function App() {
 
     const parsed = files.map((file, idx) => {
       const rawName = file.name.replace(/\.pdf$/i, '');
-      const match = rawName.match(/^(\d+\.\d+(?:\.\d+)?)\s*[-_.]?\s*(.*)$/);
+      const match = rawName.match(/^(\d+(?:\.\d+)+)\s*[-_.]?\s*(.*)$/);
       return {
         id: `${Date.now()}-${idx}`,
         file,
@@ -838,7 +973,7 @@ export default function App() {
     setIsBulkUploading(false);
   };
 
-  // Upload Logo Madrasah
+  // ==================== UPLOAD LOGO ====================
   const handleLogoUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -864,152 +999,119 @@ export default function App() {
     }
   };
 
-  // ==================== MANAJEMEN MENU 3 TINGKAT ====================
-  const handleAddMainMenu = () => {
+  // ==================== PENGATURAN MENU REKURSIF ====================
+  const handleAddRootComponent = () => {
     const nextNum = settingsForm.components.length + 1;
-    const newId = Date.now();
     setSettingsForm((prev) => ({
       ...prev,
       components: [
         ...prev.components,
         {
-          id: newId,
+          id: `comp-${Date.now()}`,
           code: `K${nextNum}`,
           name: `Komponen Penilaian ${nextNum}`,
-          submenus: [
-            { id: `${nextNum}.1`, code: `${nextNum}.1`, name: `Indikator ${nextNum}.1`, items: [] }
-          ]
+          children: []
         }
       ]
     }));
   };
 
-  const handleRemoveMainMenu = (compId) => {
-    if (settingsForm.components.length <= 1) {
+  const handleAddChildNode = (targetId) => {
+    setSettingsForm((prev) => ({
+      ...prev,
+      components: addChildInTree(prev.components, targetId)
+    }));
+  };
+
+  const handleUpdateTreeNode = (targetId, field, value) => {
+    setSettingsForm((prev) => ({
+      ...prev,
+      components: updateNodeInTree(prev.components, targetId, field, value)
+    }));
+  };
+
+  const handleRemoveTreeNode = (targetId, depth) => {
+    if (depth === 0 && settingsForm.components.length <= 1) {
       alert('Minimal harus ada 1 menu komponen utama.');
       return;
     }
     setSettingsForm((prev) => ({
       ...prev,
-      components: prev.components.filter((c) => c.id !== compId)
+      components: removeNodeInTree(prev.components, targetId)
     }));
   };
 
-  const handleUpdateMainMenu = (compId, field, value) => {
-    setSettingsForm((prev) => ({
-      ...prev,
-      components: prev.components.map((c) => (c.id === compId ? { ...c, [field]: value } : c))
-    }));
+  // Komponen Editor Pohon Menu Rekursif (Unlimited Depth)
+  const renderSettingsTreeEditor = (nodes, depth = 0) => {
+    const borderColors = [
+      'border-emerald-300',
+      'border-amber-300',
+      'border-teal-300',
+      'border-sky-300',
+      'border-indigo-300'
+    ];
+    const borderColor = borderColors[depth % borderColors.length];
+
+    return nodes.map((node) => (
+      <div
+        key={node.id}
+        className={`${
+          depth === 0
+            ? 'p-3.5 bg-slate-50 border border-slate-200 rounded-2xl'
+            : 'p-2 bg-white border border-slate-200/80 rounded-xl'
+        } space-y-2`}
+      >
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+          {depth > 0 && <CornerDownRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
+          <input
+            type="text"
+            value={node.code}
+            onChange={(e) => handleUpdateTreeNode(node.id, 'code', e.target.value)}
+            placeholder="Kode"
+            className={`${
+              depth === 0
+                ? 'w-16 text-xs font-bold text-emerald-900 bg-white'
+                : 'w-20 text-[11px] font-bold text-slate-800 bg-slate-50'
+            } px-2 py-1.5 border border-slate-300 rounded-lg text-center shrink-0`}
+          />
+          <input
+            type="text"
+            value={node.name}
+            onChange={(e) => handleUpdateTreeNode(node.id, 'name', e.target.value)}
+            placeholder="Nama menu / indikator / butir bukti..."
+            className={`${
+              depth === 0 ? 'text-xs font-bold bg-white' : 'text-[11px] bg-slate-50'
+            } flex-1 min-w-[140px] px-2.5 py-1.5 border border-slate-300 rounded-lg`}
+          />
+          <button
+            type="button"
+            onClick={() => handleAddChildNode(node.id)}
+            className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 rounded-lg text-[10.5px] font-bold shrink-0"
+            title="Tambah sub-menu di dalam baris ini (tanpa batas tingkat)"
+          >
+            <Plus className="w-3 h-3" />
+            Sub
+          </button>
+          <button
+            type="button"
+            onClick={() => handleRemoveTreeNode(node.id, depth)}
+            className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg shrink-0"
+            title="Hapus menu ini"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {Array.isArray(node.children) && node.children.length > 0 && (
+          <div className={`ml-3 sm:ml-5 pl-3 border-l-2 ${borderColor} space-y-2 pt-1`}>
+            {renderSettingsTreeEditor(node.children, depth + 1)}
+          </div>
+        )}
+      </div>
+    ));
   };
 
-  const handleAddSubmenu = (compId, compIdx) => {
-    setSettingsForm((prev) => ({
-      ...prev,
-      components: prev.components.map((c) => {
-        if (c.id !== compId) return c;
-        const nextSubNum = (c.submenus?.length || 0) + 1;
-        const code = `${compIdx + 1}.${nextSubNum}`;
-        return {
-          ...c,
-          submenus: [
-            ...(c.submenus || []),
-            { id: `${Date.now()}`, code, name: `Indikator ${code}`, items: [] }
-          ]
-        };
-      })
-    }));
-  };
-
-  const handleRemoveSubmenu = (compId, subId) => {
-    setSettingsForm((prev) => ({
-      ...prev,
-      components: prev.components.map((c) => {
-        if (c.id !== compId) return c;
-        return {
-          ...c,
-          submenus: c.submenus.filter((s) => s.id !== subId)
-        };
-      })
-    }));
-  };
-
-  const handleUpdateSubmenu = (compId, subId, field, value) => {
-    setSettingsForm((prev) => ({
-      ...prev,
-      components: prev.components.map((c) => {
-        if (c.id !== compId) return c;
-        return {
-          ...c,
-          submenus: c.submenus.map((s) => (s.id === subId ? { ...s, [field]: value } : s))
-        };
-      })
-    }));
-  };
-
-  const handleAddSubSubmenu = (compId, subId) => {
-    setSettingsForm((prev) => ({
-      ...prev,
-      components: prev.components.map((c) => {
-        if (c.id !== compId) return c;
-        return {
-          ...c,
-          submenus: c.submenus.map((s) => {
-            if (s.id !== subId) return s;
-            const existingItems = s.items || [];
-            const nextItemNum = existingItems.length + 1;
-            const newCode = `${s.code}.${nextItemNum}`;
-            return {
-              ...s,
-              items: [
-                ...existingItems,
-                { id: `${Date.now()}-${nextItemNum}`, code: newCode, name: `Bukti Fisik ${newCode}` }
-              ]
-            };
-          })
-        };
-      })
-    }));
-  };
-
-  const handleRemoveSubSubmenu = (compId, subId, itemId) => {
-    setSettingsForm((prev) => ({
-      ...prev,
-      components: prev.components.map((c) => {
-        if (c.id !== compId) return c;
-        return {
-          ...c,
-          submenus: c.submenus.map((s) => {
-            if (s.id !== subId) return s;
-            return {
-              ...s,
-              items: (s.items || []).filter((it) => it.id !== itemId)
-            };
-          })
-        };
-      })
-    }));
-  };
-
-  const handleUpdateSubSubmenu = (compId, subId, itemId, field, value) => {
-    setSettingsForm((prev) => ({
-      ...prev,
-      components: prev.components.map((c) => {
-        if (c.id !== compId) return c;
-        return {
-          ...c,
-          submenus: c.submenus.map((s) => {
-            if (s.id !== subId) return s;
-            return {
-              ...s,
-              items: (s.items || []).map((it) => (it.id === itemId ? { ...it, [field]: value } : it))
-            };
-          })
-        };
-      })
-    }));
-  };
-
-  // ==================== MANAJEMEN MULTI-PENGAWAS DI PENGATURAN ====================
+  // ==================== MANAJEMEN MULTI-PENGAWAS ====================
   const handleAddSupervisor = () => {
     const cleanName = newSupName.trim();
     const cleanPin = newSupPin.trim();
@@ -1029,17 +1131,12 @@ export default function App() {
       return;
     }
 
-    const newEntry = {
-      id: `sup-${Date.now()}`,
-      name: cleanName,
-      nip: cleanNip,
-      pin: cleanPin,
-      active: true
-    };
-
     setSettingsForm((prev) => ({
       ...prev,
-      supervisors: [...existingList, newEntry]
+      supervisors: [
+        ...existingList,
+        { id: `sup-${Date.now()}`, name: cleanName, nip: cleanNip, pin: cleanPin, active: true }
+      ]
     }));
     setNewSupName('');
     setNewSupNip('');
@@ -1063,7 +1160,6 @@ export default function App() {
     }));
   };
 
-  // Simpan Pengaturan
   const handleSaveSettings = async (e) => {
     e.preventDefault();
     setIsSaving(true);
@@ -1095,7 +1191,6 @@ export default function App() {
     }
   };
 
-  // Komponen Render Logo Madrasah
   const MadrasahLogo = ({ size = 'md' }) => {
     const dim = size === 'lg' ? 'w-20 h-20' : size === 'sm' ? 'w-9 h-9' : 'w-11 h-11';
     if (settings.logo_url) {
@@ -1184,30 +1279,17 @@ export default function App() {
     );
   }
 
-  // Label Breadcrumb Aktif (3 Tingkat)
+  // Hitung Breadcrumb Rekursif
   const activeCompObj = activeComponents.find((c) => c.id === Number(selectedComponent));
-  let activeSubObj = null;
-  let activeItemObj = null;
-
-  if (activeCompObj && selectedSubmenu !== 'ALL') {
-    for (const sub of activeCompObj.submenus || []) {
-      if (sub.code === selectedSubmenu) {
-        activeSubObj = sub;
-        break;
-      }
-      const foundItem = (sub.items || []).find((it) => it.code === selectedSubmenu);
-      if (foundItem) {
-        activeSubObj = sub;
-        activeItemObj = foundItem;
-        break;
-      }
-    }
-  }
+  const activeNodePath =
+    activeCompObj && selectedNodeCode !== 'ALL'
+      ? findNodePathByCode(activeCompObj.children, selectedNodeCode) || []
+      : [];
+  const activeLeafNode = activeNodePath.length > 0 ? activeNodePath[activeNodePath.length - 1] : null;
 
   // ==================== TAMPILAN UTAMA ====================
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col lg:flex-row">
-      {/* Overlay Mobile Sidebar */}
       {mobileSidebarOpen && (
         <div
           onClick={() => setMobileSidebarOpen(false)}
@@ -1215,13 +1297,12 @@ export default function App() {
         />
       )}
 
-      {/* SIDEBAR NAVIGASI KIRI */}
+      {/* SIDEBAR KIRI REKURSIF */}
       <aside
         className={`fixed lg:sticky top-0 left-0 z-50 h-screen w-80 bg-emerald-950 text-white flex flex-col shrink-0 transition-transform duration-200 ease-in-out no-print ${
           mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        {/* Header Logo Madrasah di Sidebar */}
         <div className="p-4 border-b border-emerald-900 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <MadrasahLogo size="md" />
@@ -1242,7 +1323,6 @@ export default function App() {
           </button>
         </div>
 
-        {/* Badge Mode Penilaian */}
         <div className="px-4 py-2.5 bg-emerald-900/60 border-b border-emerald-900 flex items-center justify-between text-xs">
           <span className="text-emerald-200">Mode Penilaian:</span>
           <span className="px-2 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-400/30 rounded-full font-semibold">
@@ -1250,7 +1330,6 @@ export default function App() {
           </span>
         </div>
 
-        {/* Daftar Menu, Sub-menu, & Sub-Sub-Menu */}
         <nav className="flex-1 overflow-y-auto p-3 space-y-1.5">
           <button
             onClick={handleSelectAllMenu}
@@ -1275,156 +1354,14 @@ export default function App() {
 
           {activeComponents.map((comp) => {
             const compDocs = documents.filter((d) => d.component_id === comp.id);
-            const isCompSelected = Number(selectedComponent) === comp.id;
-            const isExpanded = !!expandedMenus[comp.id];
-            const submenus = comp.submenus || [];
-
             return (
-              <div key={comp.id} className="space-y-1">
-                {/* TINGKAT 1 */}
-                <div
-                  onClick={() => handleSelectComponentMenu(comp.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer transition ${
-                    isCompSelected && selectedSubmenu === 'ALL'
-                      ? 'bg-emerald-700 text-white shadow-sm'
-                      : isCompSelected
-                      ? 'bg-emerald-900 text-white'
-                      : 'text-emerald-100 hover:bg-emerald-900/60'
-                  }`}
-                >
-                  <div className="flex items-start gap-2 min-w-0 pr-1">
-                    <span className="px-1.5 py-0.5 bg-amber-400/20 text-amber-300 rounded text-[10px] font-bold shrink-0 mt-0.5">
-                      {comp.code}
-                    </span>
-                    <span className="leading-snug line-clamp-2">{comp.name}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="text-[11px] text-emerald-300 font-medium">
-                      {compDocs.length}
-                    </span>
-                    {submenus.length > 0 && (
-                      <button
-                        onClick={(e) => toggleMenuExpand(comp.id, e)}
-                        className="p-1 hover:bg-emerald-800 rounded text-emerald-300"
-                      >
-                        {isExpanded ? (
-                          <ChevronDown className="w-3.5 h-3.5" />
-                        ) : (
-                          <ChevronRight className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* TINGKAT 2 */}
-                {isExpanded && submenus.length > 0 && (
-                  <div className="ml-3 pl-2.5 border-l border-emerald-800 space-y-1 py-0.5">
-                    {submenus.map((sub) => {
-                      const subKey = `${comp.id}-${sub.id || sub.code}`;
-                      const subItems = sub.items || [];
-                      const isSubExpanded = !!expandedSubmenus[subKey];
-                      const subDocsCount = compDocs.filter((d) => {
-                        const dc = d.indicator_code.trim();
-                        return dc === sub.code.trim() || dc.startsWith(`${sub.code.trim()}.`);
-                      }).length;
-                      const isSubActive =
-                        isCompSelected && selectedLevel === 'SUB' && selectedSubmenu.trim() === sub.code.trim();
-
-                      return (
-                        <div key={subKey} className="space-y-1">
-                          <div
-                            onClick={() => handleSelectSubmenu(comp.id, sub.code, subKey)}
-                            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] cursor-pointer transition ${
-                              isSubActive
-                                ? 'bg-amber-400 text-emerald-950 font-bold shadow-xs'
-                                : 'text-emerald-200/90 hover:bg-emerald-900/60 hover:text-white'
-                            }`}
-                          >
-                            <span className="truncate pr-1">
-                              <span className="font-bold mr-1">{sub.code}</span>
-                              {sub.name}
-                            </span>
-                            <div className="flex items-center gap-1 shrink-0">
-                              {subDocsCount > 0 && (
-                                <span
-                                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                                    isSubActive
-                                      ? 'bg-emerald-950 text-amber-300'
-                                      : 'bg-emerald-800 text-emerald-200'
-                                  }`}
-                                >
-                                  {subDocsCount}
-                                </span>
-                              )}
-                              {subItems.length > 0 && (
-                                <button
-                                  onClick={(e) => toggleSubmenuExpand(subKey, e)}
-                                  className={`p-0.5 rounded ${
-                                    isSubActive ? 'hover:bg-amber-500 text-emerald-950' : 'hover:bg-emerald-800 text-emerald-300'
-                                  }`}
-                                >
-                                  {isSubExpanded ? (
-                                    <ChevronDown className="w-3 h-3" />
-                                  ) : (
-                                    <ChevronRight className="w-3 h-3" />
-                                  )}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* TINGKAT 3 */}
-                          {isSubExpanded && subItems.length > 0 && (
-                            <div className="ml-3 pl-2 border-l border-emerald-800/80 space-y-1 py-0.5">
-                              {subItems.map((item) => {
-                                const itemDocsCount = compDocs.filter(
-                                  (d) => d.indicator_code.trim() === item.code.trim()
-                                ).length;
-                                const isItemActive =
-                                  isCompSelected && selectedLevel === 'ITEM' && selectedSubmenu.trim() === item.code.trim();
-
-                                return (
-                                  <button
-                                    key={item.id || item.code}
-                                    onClick={() => handleSelectSubSubmenu(comp.id, item.code)}
-                                    className={`w-full flex items-center justify-between px-2 py-1 rounded-md text-[10.5px] text-left transition ${
-                                      isItemActive
-                                        ? 'bg-teal-400 text-emerald-950 font-bold shadow-xs'
-                                        : 'text-emerald-300/90 hover:bg-emerald-900/70 hover:text-white'
-                                    }`}
-                                  >
-                                    <span className="truncate pr-1 flex items-center gap-1">
-                                      <span className="font-bold">{item.code}</span>
-                                      <span className="truncate">{item.name}</span>
-                                    </span>
-                                    {itemDocsCount > 0 && (
-                                      <span
-                                        className={`px-1.5 rounded-full text-[9.5px] font-bold shrink-0 ${
-                                          isItemActive
-                                            ? 'bg-emerald-950 text-teal-300'
-                                            : 'bg-emerald-800 text-emerald-200'
-                                        }`}
-                                      >
-                                        {itemDocsCount}
-                                      </span>
-                                    )}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+              <div key={comp.id}>
+                {renderSidebarTree([comp], comp.id, compDocs, 0)}
               </div>
             );
           })}
         </nav>
 
-        {/* Footer Sidebar (Identitas Akun, Pengaturan & Keluar) */}
         <div className="p-3 border-t border-emerald-900 space-y-2 bg-emerald-950">
           {role === 'admin' && (
             <button
@@ -1465,9 +1402,8 @@ export default function App() {
         </div>
       </aside>
 
-      {/* AREA KONTEN UTAMA (KANAN) */}
+      {/* AREA KONTEN UTAMA */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar Mobile & Breadcrumb */}
         <header className="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
           <div className="px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -1480,22 +1416,24 @@ export default function App() {
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 text-xs text-slate-500 truncate">
                   <span>E-PKKM</span>
-                  <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-                  <span className="font-semibold text-emerald-800 truncate">
-                    {activeCompObj ? `${activeCompObj.code}. ${activeCompObj.name}` : 'Semua Komponen'}
-                  </span>
-                  {activeSubObj && activeItemObj && (
+                  {activeCompObj && (
                     <>
                       <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{activeSubObj.code}</span>
+                      <span className="font-semibold text-emerald-800 shrink-0">{activeCompObj.code}</span>
                     </>
+                  )}
+                  {activeNodePath.map((n, idx) =>
+                    idx < activeNodePath.length - 1 ? (
+                      <React.Fragment key={n.id}>
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                        <span className="shrink-0">{n.code}</span>
+                      </React.Fragment>
+                    ) : null
                   )}
                 </div>
                 <h2 className="text-sm sm:text-base font-bold text-slate-800 truncate">
-                  {activeItemObj
-                    ? `${activeItemObj.code}: ${activeItemObj.name}`
-                    : activeSubObj
-                    ? `Indikator ${activeSubObj.code}: ${activeSubObj.name}`
+                  {activeLeafNode
+                    ? `${activeLeafNode.code}: ${activeLeafNode.name}`
                     : activeCompObj
                     ? activeCompObj.name
                     : `Arsip Bukti Fisik ${settings.madrasah_name}`}
@@ -1507,7 +1445,6 @@ export default function App() {
               <button
                 onClick={handleDownloadRecapPDF}
                 className="flex items-center gap-1.5 px-3 py-2 bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-200 rounded-xl text-xs font-semibold transition"
-                title="Unduh Rekap Penilaian & Catatan Pengawas dalam Format PDF"
               >
                 <Download className="w-4 h-4 text-teal-700" />
                 <span className="hidden sm:inline">Unduh Rekap Penilaian</span>
@@ -1538,9 +1475,7 @@ export default function App() {
           </div>
         </header>
 
-        {/* Main Workspace */}
         <main className="flex-1 p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-5">
-          {/* Banner Info Sesi Pengawas */}
           {role === 'supervisor' && (
             <div className="bg-emerald-900 text-white rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
               <div className="flex items-center gap-3">
@@ -1561,7 +1496,6 @@ export default function App() {
             </div>
           )}
 
-          {/* Ringkasan Progres & Pencarian */}
           <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-xs border border-slate-200/80">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="flex-1">
@@ -1586,14 +1520,13 @@ export default function App() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari kode (1.1.1) atau judul..."
+                  placeholder="Cari kode (1.1.1.1) atau judul..."
                   className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
               </div>
             </div>
           </div>
 
-          {/* Daftar Dokumen Bukti Fisik */}
           {filteredDocuments.length === 0 ? (
             <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center">
               <FolderOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" />
@@ -1621,7 +1554,7 @@ export default function App() {
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div className="flex items-start gap-3.5">
                         <div
-                          className={`min-w-12 px-2 h-11 rounded-xl flex items-center justify-center shrink-0 font-bold text-xs ${
+                          className={`min-w-12 px-2.5 h-11 rounded-xl flex items-center justify-center shrink-0 font-bold text-xs ${
                             doc.file_type === 'pdf'
                               ? 'bg-red-50 text-red-700 border border-red-200'
                               : 'bg-blue-50 text-blue-700 border border-blue-200'
@@ -1641,9 +1574,7 @@ export default function App() {
                           <h3 className="font-bold text-slate-800 text-sm sm:text-base leading-snug">
                             {doc.title}
                           </h3>
-                          {doc.notes && (
-                            <p className="text-xs text-slate-500 mt-1">{doc.notes}</p>
-                          )}
+                          {doc.notes && <p className="text-xs text-slate-500 mt-1">{doc.notes}</p>}
                         </div>
                       </div>
 
@@ -1691,7 +1622,6 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* Tampilan Hasil Evaluasi Pengawas */}
                     {role === 'supervisor' && myEval && (
                       <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-amber-50/50 p-3 rounded-xl">
                         <div className="flex items-start gap-2 text-xs">
@@ -1713,7 +1643,6 @@ export default function App() {
                       </div>
                     )}
 
-                    {/* Di Tampilan Admin: Tampilkan Seluruh Evaluasi dari Semua Pengawas */}
                     {role === 'admin' && docEvals.length > 0 && (
                       <div className="pt-3 border-t border-slate-100 space-y-2">
                         <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
@@ -1754,7 +1683,7 @@ export default function App() {
         </main>
       </div>
 
-      {/* ==================== MODAL EVALUASI PENGAWAS (TANPA SKOR ANGKA) ==================== */}
+      {/* ==================== MODAL EVALUASI PENGAWAS ==================== */}
       {evalModalDoc && (
         <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl">
@@ -1956,9 +1885,9 @@ export default function App() {
                     onChange={(e) => {
                       const newCompId = Number(e.target.value);
                       const compObj = activeComponents.find((c) => c.id === newCompId);
-                      const opts = getFlattenedCodeOptions(compObj);
-                      const firstSub = opts[0]?.code || `${newCompId}.1`;
-                      setDocForm({ ...docForm, component_id: newCompId, indicator_code: firstSub });
+                      const opts = getFlattenedOptions(compObj?.children || []);
+                      const firstCode = opts[0]?.code || `${newCompId}.1`;
+                      setDocForm({ ...docForm, component_id: newCompId, indicator_code: firstCode });
                     }}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs"
                   >
@@ -1976,8 +1905,8 @@ export default function App() {
                     onChange={(e) => setDocForm({ ...docForm, indicator_code: e.target.value })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold"
                   >
-                    {getFlattenedCodeOptions(
-                      activeComponents.find((c) => c.id === Number(docForm.component_id))
+                    {getFlattenedOptions(
+                      activeComponents.find((c) => c.id === Number(docForm.component_id))?.children || []
                     ).map((opt) => (
                       <option key={opt.code} value={opt.code}>
                         {opt.label}
@@ -2054,9 +1983,6 @@ export default function App() {
                     placeholder="https://drive.google.com/file/d/.../view"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs"
                   />
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Pastikan izin Google Drive diatur ke <b>Siapa saja yang memiliki link</b> agar tampil langsung di layar.
-                  </p>
                 </div>
               )}
 
@@ -2092,7 +2018,7 @@ export default function App() {
         </div>
       )}
 
-      {/* ==================== MODAL UNGGAH MASSAL (BULK UPLOAD) ==================== */}
+      {/* ==================== MODAL UNGGAH MASSAL ==================== */}
       {showBulkModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
@@ -2122,7 +2048,7 @@ export default function App() {
               <div className="border-2 border-dashed border-emerald-300 bg-emerald-50/50 rounded-2xl p-6 text-center">
                 <UploadCloud className="w-10 h-10 text-emerald-700 mx-auto mb-2" />
                 <p className="text-xs text-slate-600 mb-3">
-                  Pilih banyak file PDF sekaligus. Gunakan awalan kode (misal: <b>1.1.1 RKJM.pdf</b>) agar kode sub-menu terisi otomatis.
+                  Pilih banyak file PDF sekaligus. Gunakan awalan kode (misal: <b>1.1.1.1 RKJM.pdf</b>) agar kode sub-menu terisi otomatis.
                 </p>
                 <input
                   type="file"
@@ -2147,7 +2073,7 @@ export default function App() {
                             prev.map((q, idx) => (idx === index ? { ...q, indicator_code: val } : q))
                           );
                         }}
-                        className="w-20 px-2 py-1 border border-slate-300 rounded-lg font-bold text-center"
+                        className="w-24 px-2 py-1 border border-slate-300 rounded-lg font-bold text-center"
                       />
                       <input
                         type="text"
@@ -2191,7 +2117,7 @@ export default function App() {
         </div>
       )}
 
-      {/* ==================== MODAL PENGATURAN, LOGO, MENU 3 TINGKAT & MULTI-PENGAWAS ==================== */}
+      {/* ==================== MODAL PENGATURAN ==================== */}
       {showSettingsModal && settingsForm && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
@@ -2202,7 +2128,6 @@ export default function App() {
               </button>
             </div>
 
-            {/* Tab Navigasi Pengaturan */}
             <div className="flex overflow-x-auto border-b border-slate-200 bg-slate-50 px-6 gap-4">
               <button
                 type="button"
@@ -2224,7 +2149,7 @@ export default function App() {
                     : 'border-transparent text-slate-500 hover:text-slate-800'
                 }`}
               >
-                2. Kelola Menu (3 Tingkat)
+                2. Kelola Menu (Tanpa Batas Tingkat)
               </button>
               <button
                 type="button"
@@ -2241,7 +2166,6 @@ export default function App() {
 
             <form onSubmit={handleSaveSettings} className="flex-1 flex flex-col overflow-hidden">
               <div className="p-6 overflow-y-auto space-y-5 flex-1">
-                {/* TAB 1: IDENTITAS, LOGO & MODE */}
                 {settingsTab === 'umum' && (
                   <div className="space-y-5">
                     <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col sm:flex-row items-center gap-4">
@@ -2337,16 +2261,15 @@ export default function App() {
                   </div>
                 )}
 
-                {/* TAB 2: KELOLA MENU 3 TINGKAT */}
                 {settingsTab === 'menu' && (
                   <div className="space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-emerald-50/70 p-3.5 rounded-xl border border-emerald-200">
                       <p className="text-xs text-emerald-950">
-                        Klik <b>+ Sub-Menu</b> pada Komponen untuk menambah Indikator (1.1), lalu klik <b>+ Sub-Sub</b> untuk merinci butir bukti fisik (1.1.1).
+                        Klik tombol <b>+ Sub</b> pada baris menu mana pun untuk menambahkan cabang di bawahnya tanpa batas tingkat (bisa 3, 4, 5 tingkat, dst.).
                       </p>
                       <button
                         type="button"
-                        onClick={handleAddMainMenu}
+                        onClick={handleAddRootComponent}
                         className="flex items-center gap-1.5 px-3 py-2 bg-emerald-800 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shrink-0"
                       >
                         <FolderPlus className="w-4 h-4" />
@@ -2355,116 +2278,13 @@ export default function App() {
                     </div>
 
                     <div className="space-y-4">
-                      {settingsForm.components.map((comp, compIdx) => (
-                        <div key={comp.id} className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              value={comp.code}
-                              onChange={(e) => handleUpdateMainMenu(comp.id, 'code', e.target.value)}
-                              className="w-16 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-center text-emerald-800"
-                            />
-                            <input
-                              type="text"
-                              value={comp.name}
-                              onChange={(e) => handleUpdateMainMenu(comp.id, 'name', e.target.value)}
-                              className="flex-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleAddSubmenu(comp.id, compIdx)}
-                              className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 rounded-lg text-[11px] font-semibold shrink-0"
-                            >
-                              <ListPlus className="w-3.5 h-3.5" />
-                              + Sub-Menu
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveMainMenu(comp.id)}
-                              className="p-1.5 text-red-600 hover:bg-red-100 rounded-lg shrink-0"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-
-                          <div className="pl-4 border-l-2 border-emerald-300 space-y-2.5">
-                            {(comp.submenus || []).map((sub) => (
-                              <div key={sub.id || sub.code} className="bg-white p-2.5 rounded-xl border border-slate-200 space-y-2">
-                                <div className="flex items-center gap-2">
-                                  <input
-                                    type="text"
-                                    value={sub.code}
-                                    onChange={(e) => handleUpdateSubmenu(comp.id, sub.id, 'code', e.target.value)}
-                                    className="w-16 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-bold text-center text-emerald-900"
-                                  />
-                                  <input
-                                    type="text"
-                                    value={sub.name}
-                                    onChange={(e) => handleUpdateSubmenu(comp.id, sub.id, 'name', e.target.value)}
-                                    className="flex-1 px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-semibold"
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() => handleAddSubSubmenu(comp.id, sub.id)}
-                                    className="flex items-center gap-1 px-2 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg text-[10.5px] font-bold shrink-0"
-                                  >
-                                    <Plus className="w-3 h-3" />
-                                    Sub-Sub
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRemoveSubmenu(comp.id, sub.id)}
-                                    className="p-1 text-slate-400 hover:text-red-600 rounded shrink-0"
-                                  >
-                                    <X className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-
-                                {Array.isArray(sub.items) && sub.items.length > 0 && (
-                                  <div className="pl-5 border-l-2 border-amber-300 space-y-1.5 pt-1">
-                                    {sub.items.map((item) => (
-                                      <div key={item.id || item.code} className="flex items-center gap-2">
-                                        <CornerDownRight className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                        <input
-                                          type="text"
-                                          value={item.code}
-                                          onChange={(e) =>
-                                            handleUpdateSubSubmenu(comp.id, sub.id, item.id, 'code', e.target.value)
-                                          }
-                                          className="w-16 px-2 py-1 bg-amber-50/60 border border-amber-200 rounded-md text-[10.5px] font-bold text-center text-amber-950"
-                                        />
-                                        <input
-                                          type="text"
-                                          value={item.name}
-                                          onChange={(e) =>
-                                            handleUpdateSubSubmenu(comp.id, sub.id, item.id, 'name', e.target.value)
-                                          }
-                                          className="flex-1 px-2.5 py-1 bg-amber-50/40 border border-amber-200 rounded-md text-[10.5px]"
-                                        />
-                                        <button
-                                          type="button"
-                                          onClick={() => handleRemoveSubSubmenu(comp.id, sub.id, item.id)}
-                                          className="p-1 text-slate-400 hover:text-red-600 rounded shrink-0"
-                                        >
-                                          <X className="w-3 h-3" />
-                                        </button>
-                                      </div>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
+                      {renderSettingsTreeEditor(settingsForm.components, 0)}
                     </div>
                   </div>
                 )}
 
-                {/* TAB 3: MULTI-PENGAWAS & PIN AKSES */}
                 {settingsTab === 'pengawas' && (
                   <div className="space-y-5">
-                    {/* PIN Admin & Saklar Global Pengawas */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 bg-slate-50 border border-slate-200 rounded-2xl">
                       <div>
                         <label className="block text-xs font-bold text-slate-700 mb-1">PIN Login Admin Madrasah</label>
@@ -2489,7 +2309,6 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* Form Tambah Pengawas Baru */}
                     <div className="p-4 bg-emerald-50/60 border border-emerald-200 rounded-2xl space-y-3">
                       <h4 className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
                         <Users className="w-4 h-4 text-emerald-700" />
@@ -2515,7 +2334,7 @@ export default function App() {
                           inputMode="numeric"
                           value={newSupPin}
                           onChange={(e) => setNewSupPin(e.target.value)}
-                          placeholder="PIN Khusus (mis. 112233)"
+                          placeholder="PIN Khusus"
                           className="sm:col-span-2 px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold"
                         />
                         <button
@@ -2528,7 +2347,6 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* Tabel Daftar Pengawas */}
                     <div className="space-y-2">
                       <h4 className="text-xs font-bold text-slate-700">
                         Daftar Pengawas Terdaftar ({(settingsForm.supervisors || []).length})
