@@ -2,10 +2,10 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   BookOpen, Lock, LogOut, Settings, FileText, ExternalLink,
   Trash2, Edit3, Plus, Search, CheckCircle2, AlertCircle,
-  ChevronRight, ChevronDown, FolderOpen, Link as LinkIcon, Eye, X,
+  ChevronRight, ChevronDown, Folder, FolderOpen, Link as LinkIcon, Eye, X,
   Save, Shield, Layers, UploadCloud, Menu, Image as ImageIcon,
   FolderPlus, CornerDownRight, UserCheck, Users, MessageSquare,
-  Download, Award
+  Download, Award, ArrowLeft
 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -96,7 +96,6 @@ const DEFAULT_COMPONENTS = [
 
 // ==================== HELPER REKURSIF (UNLIMITED NESTING) ====================
 
-// Konversi otomatis data lama (submenus / items) menjadi struktur rekursif (children)
 const normalizeTree = (nodes) => {
   if (!Array.isArray(nodes)) return [];
   return nodes.map((node, idx) => {
@@ -122,7 +121,6 @@ const normalizeComponents = (rawComponents) => {
   return normalizeTree(rawComponents);
 };
 
-// Kumpulkan seluruh kode dari sebuah node beserta seluruh keturunannya (untuk filter & badge hitung)
 const collectAllCodes = (node) => {
   const codes = [String(node.code).trim()];
   if (Array.isArray(node.children)) {
@@ -133,7 +131,6 @@ const collectAllCodes = (node) => {
   return codes;
 };
 
-// Ratakan seluruh cabang menu menjadi opsi dropdown dengan indentasi visual
 const getFlattenedOptions = (nodes, depth = 0) => {
   const result = [];
   if (!Array.isArray(nodes)) return result;
@@ -151,7 +148,6 @@ const getFlattenedOptions = (nodes, depth = 0) => {
   return result;
 };
 
-// Hitung jumlah leaf node (butir paling ujung) untuk kalkulasi progres
 const countLeafNodes = (nodes) => {
   if (!Array.isArray(nodes) || nodes.length === 0) return 0;
   return nodes.reduce((sum, node) => {
@@ -162,7 +158,6 @@ const countLeafNodes = (nodes) => {
   }, 0);
 };
 
-// Cari jejak breadcrumb dari node berdasarkan kode
 const findNodePathByCode = (nodes, targetCode, currentPath = []) => {
   if (!Array.isArray(nodes)) return null;
   for (const node of nodes) {
@@ -178,7 +173,6 @@ const findNodePathByCode = (nodes, targetCode, currentPath = []) => {
   return null;
 };
 
-// Mutasi pohon rekursif: tambah anak menu
 const addChildInTree = (nodes, targetId, parentIdxFallback = 1) => {
   return nodes.map((node, idx) => {
     if (node.id === targetId) {
@@ -206,7 +200,6 @@ const addChildInTree = (nodes, targetId, parentIdxFallback = 1) => {
   });
 };
 
-// Mutasi pohon rekursif: ubah code atau name
 const updateNodeInTree = (nodes, targetId, field, value) => {
   return nodes.map((node) => {
     if (node.id === targetId) {
@@ -219,7 +212,6 @@ const updateNodeInTree = (nodes, targetId, field, value) => {
   });
 };
 
-// Mutasi pohon rekursif: hapus node beserta seluruh cabangnya
 const removeNodeInTree = (nodes, targetId) => {
   return nodes
     .filter((node) => node.id !== targetId)
@@ -259,10 +251,9 @@ export default function App() {
 
   const [documents, setDocuments] = useState([]);
 
-  // Navigasi Sidebar Rekursif
+  // Navigasi Sidebar & Folder Drill-down
   const [selectedComponent, setSelectedComponent] = useState('ALL');
   const [selectedNodeCode, setSelectedNodeCode] = useState('ALL');
-  const [selectedNodeCodesSet, setSelectedNodeCodesSet] = useState(null); // Set kode node + seluruh turunannya
   const [expandedNodes, setExpandedNodes] = useState({ 1: true });
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -402,30 +393,77 @@ export default function App() {
     ? Math.min(100, Math.round((completedIndicatorsCount / totalTargetIndicators) * 100))
     : 0;
 
-  // Filter Dokumen
-  const filteredDocuments = useMemo(() => {
+  // Tentukan posisi folder saat ini (Breadcrumb & Daftar Sub-Menu yang harus tampil)
+  const activeCompObj = useMemo(
+    () => activeComponents.find((c) => c.id === Number(selectedComponent)) || null,
+    [activeComponents, selectedComponent]
+  );
+
+  const activeNodePath = useMemo(() => {
+    if (!activeCompObj || selectedNodeCode === 'ALL') return [];
+    return findNodePathByCode(activeCompObj.children, selectedNodeCode) || [];
+  }, [activeCompObj, selectedNodeCode]);
+
+  const activeLeafNode = activeNodePath.length > 0 ? activeNodePath[activeNodePath.length - 1] : null;
+
+  // Sub-menu yang sedang tampil di area kanan (jika bukan menu paling ujung)
+  const currentChildFolders = useMemo(() => {
+    if (selectedComponent === 'ALL') {
+      return activeComponents.map((comp) => ({ node: comp, compId: comp.id, depth: 0 }));
+    }
+    if (activeLeafNode) {
+      return (activeLeafNode.children || []).map((child) => ({
+        node: child,
+        compId: activeCompObj.id,
+        depth: activeNodePath.length + 1
+      }));
+    }
+    if (activeCompObj) {
+      return (activeCompObj.children || []).map((child) => ({
+        node: child,
+        compId: activeCompObj.id,
+        depth: 1
+      }));
+    }
+    return [];
+  }, [selectedComponent, activeComponents, activeCompObj, activeLeafNode, activeNodePath.length]);
+
+  const isSearching = searchQuery.trim() !== '';
+  const hasSubFolders = currentChildFolders.length > 0;
+  // Tampilkan kartu folder bila sedang tidak mencari DAN masih punya sub-menu
+  const showFolderView = !isSearching && hasSubFolders;
+
+  // Dokumen yang ditampilkan:
+  // - Saat mencari: cari di seluruh dokumen aktif
+  // - Saat sudah di menu paling ujung (tidak punya sub-menu): tampilkan dokumen milik kode menu tersebut
+  const displayedDocuments = useMemo(() => {
     const activeIds = new Set(activeComponents.map((c) => c.id));
-    return documents.filter((doc) => {
-      if (!activeIds.has(doc.component_id)) return false;
-      if (selectedComponent !== 'ALL' && doc.component_id !== Number(selectedComponent)) {
-        return false;
-      }
-      if (selectedNodeCode !== 'ALL' && selectedNodeCodesSet) {
-        if (!selectedNodeCodesSet.has(doc.indicator_code.trim())) {
-          return false;
-        }
-      }
-      if (searchQuery.trim() !== '') {
-        const q = searchQuery.toLowerCase();
-        return (
-          doc.title.toLowerCase().includes(q) ||
-          doc.indicator_code.toLowerCase().includes(q) ||
-          (doc.notes && doc.notes.toLowerCase().includes(q))
-        );
-      }
-      return true;
-    });
-  }, [documents, activeComponents, selectedComponent, selectedNodeCode, selectedNodeCodesSet, searchQuery]);
+    if (isSearching) {
+      const q = searchQuery.toLowerCase();
+      return documents.filter(
+        (doc) =>
+          activeIds.has(doc.component_id) &&
+          (doc.title.toLowerCase().includes(q) ||
+            doc.indicator_code.toLowerCase().includes(q) ||
+            (doc.notes && doc.notes.toLowerCase().includes(q)))
+      );
+    }
+
+    if (showFolderView) return [];
+
+    if (activeLeafNode && activeCompObj) {
+      const targetCode = String(activeLeafNode.code).trim();
+      return documents.filter(
+        (doc) => doc.component_id === activeCompObj.id && doc.indicator_code.trim() === targetCode
+      );
+    }
+
+    if (activeCompObj) {
+      return documents.filter((doc) => doc.component_id === activeCompObj.id);
+    }
+
+    return [];
+  }, [documents, activeComponents, isSearching, searchQuery, showFolderView, activeLeafNode, activeCompObj]);
 
   // ==================== LOGIN & LOGOUT ====================
   const saveSession = (newSession) => {
@@ -654,7 +692,7 @@ export default function App() {
     doc.save(`Rekap_Penilaian_PKKM_${safeMadrasahName}_${settings.assessment_year}.pdf`);
   };
 
-  // ==================== NAVIGASI SIDEBAR REKURSIF ====================
+  // ==================== NAVIGASI SIDEBAR & FOLDER ====================
   const toggleNodeExpand = (nodeId, e) => {
     if (e) e.stopPropagation();
     setExpandedNodes((prev) => ({ ...prev, [nodeId]: !prev[nodeId] }));
@@ -663,23 +701,32 @@ export default function App() {
   const handleSelectAllMenu = () => {
     setSelectedComponent('ALL');
     setSelectedNodeCode('ALL');
-    setSelectedNodeCodesSet(null);
+    setSearchQuery('');
     setMobileSidebarOpen(false);
   };
 
   const handleSelectTreeNode = (compId, node, depth) => {
     setSelectedComponent(compId);
-    if (depth === 0) {
-      setSelectedNodeCode('ALL');
-      setSelectedNodeCodesSet(null);
-    } else {
-      setSelectedNodeCode(node.code);
-      setSelectedNodeCodesSet(new Set(collectAllCodes(node)));
-    }
+    setSelectedNodeCode(depth === 0 ? 'ALL' : node.code);
+    setSearchQuery('');
+    // Pastikan induk terbuka di sidebar saat diklik
     if (Array.isArray(node.children) && node.children.length > 0) {
       setExpandedNodes((prev) => ({ ...prev, [node.id]: true }));
     }
     setMobileSidebarOpen(false);
+  };
+
+  const handleGoBackOneLevel = () => {
+    setSearchQuery('');
+    if (activeNodePath.length > 1) {
+      const parentNode = activeNodePath[activeNodePath.length - 2];
+      setSelectedNodeCode(parentNode.code);
+    } else if (activeNodePath.length === 1) {
+      setSelectedNodeCode('ALL');
+    } else if (selectedComponent !== 'ALL') {
+      setSelectedComponent('ALL');
+      setSelectedNodeCode('ALL');
+    }
   };
 
   // Komponen Rekursif Sidebar Item
@@ -697,7 +744,6 @@ export default function App() {
         ((depth === 0 && selectedNodeCode === 'ALL') ||
           (depth > 0 && selectedNodeCode.trim() === String(node.code).trim()));
 
-      // Gaya visual menyesuaikan kedalaman tingkat
       let containerStyle = '';
       if (depth === 0) {
         containerStyle = isActive
@@ -779,7 +825,7 @@ export default function App() {
     });
   };
 
-  // ==================== BUKA MODAL DOKUMEN ====================
+  // ==================== MODAL DOKUMEN ====================
   const openAddModal = () => {
     const defaultCompId = selectedComponent !== 'ALL' ? Number(selectedComponent) : (activeComponents[0]?.id || 1);
     const targetComp = activeComponents.find((c) => c.id === defaultCompId) || activeComponents[0];
@@ -1041,7 +1087,6 @@ export default function App() {
     }));
   };
 
-  // Komponen Editor Pohon Menu Rekursif (Unlimited Depth)
   const renderSettingsTreeEditor = (nodes, depth = 0) => {
     const borderColors = [
       'border-emerald-300',
@@ -1279,14 +1324,6 @@ export default function App() {
     );
   }
 
-  // Hitung Breadcrumb Rekursif
-  const activeCompObj = activeComponents.find((c) => c.id === Number(selectedComponent));
-  const activeNodePath =
-    activeCompObj && selectedNodeCode !== 'ALL'
-      ? findNodePathByCode(activeCompObj.children, selectedNodeCode) || []
-      : [];
-  const activeLeafNode = activeNodePath.length > 0 ? activeNodePath[activeNodePath.length - 1] : null;
-
   // ==================== TAMPILAN UTAMA ====================
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col lg:flex-row">
@@ -1414,22 +1451,49 @@ export default function App() {
                 <Menu className="w-5 h-5" />
               </button>
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-xs text-slate-500 truncate">
-                  <span>E-PKKM</span>
+                {/* Breadcrumb Interaktif (Klik untuk kembali ke induk) */}
+                <div className="flex items-center gap-1 text-xs text-slate-500 overflow-x-auto no-scrollbar">
+                  <button
+                    onClick={handleSelectAllMenu}
+                    className="hover:text-emerald-800 hover:underline shrink-0 font-medium"
+                  >
+                    E-PKKM
+                  </button>
                   {activeCompObj && (
                     <>
                       <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-                      <span className="font-semibold text-emerald-800 shrink-0">{activeCompObj.code}</span>
+                      <button
+                        onClick={() => {
+                          setSelectedNodeCode('ALL');
+                          setSearchQuery('');
+                        }}
+                        className={`shrink-0 hover:underline ${
+                          activeNodePath.length === 0 ? 'font-bold text-emerald-800' : 'hover:text-emerald-800'
+                        }`}
+                      >
+                        {activeCompObj.code}
+                      </button>
                     </>
                   )}
-                  {activeNodePath.map((n, idx) =>
-                    idx < activeNodePath.length - 1 ? (
+                  {activeNodePath.map((n, idx) => {
+                    const isLast = idx === activeNodePath.length - 1;
+                    return (
                       <React.Fragment key={n.id}>
                         <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-                        <span className="shrink-0">{n.code}</span>
+                        <button
+                          onClick={() => {
+                            setSelectedNodeCode(n.code);
+                            setSearchQuery('');
+                          }}
+                          className={`shrink-0 hover:underline ${
+                            isLast ? 'font-bold text-emerald-800' : 'hover:text-emerald-800'
+                          }`}
+                        >
+                          {n.code}
+                        </button>
                       </React.Fragment>
-                    ) : null
-                  )}
+                    );
+                  })}
                 </div>
                 <h2 className="text-sm sm:text-base font-bold text-slate-800 truncate">
                   {activeLeafNode
@@ -1491,11 +1555,12 @@ export default function App() {
                 </div>
               </div>
               <p className="text-[11px] text-emerald-200 max-w-md">
-                Klik <b>Lihat Bukti</b> untuk memeriksa dokumen, lalu klik <b>Beri Evaluasi</b> untuk memilih predikat dan catatan masukan Anda.
+                Pilih folder sub-menu hingga ke butir terakhir untuk melihat dokumen bukti fisik dan memberikan evaluasi.
               </p>
             </div>
           )}
 
+          {/* Bar Progres & Pencarian */}
           <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-xs border border-slate-200/80">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="flex-1">
@@ -1520,26 +1585,114 @@ export default function App() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari kode (1.1.1.1) atau judul..."
+                  placeholder="Cari kode (1.1.1) atau judul..."
                   className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
               </div>
             </div>
           </div>
 
-          {filteredDocuments.length === 0 ? (
+          {/* Tombol Kembali Satu Tingkat */}
+          {!isSearching && selectedComponent !== 'ALL' && (
+            <div className="flex items-center justify-between">
+              <button
+                onClick={handleGoBackOneLevel}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-semibold shadow-2xs transition"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Kembali ke {activeNodePath.length > 1
+                  ? activeNodePath[activeNodePath.length - 2].code
+                  : activeNodePath.length === 1
+                  ? activeCompObj.code
+                  : 'Semua Komponen'}
+              </button>
+
+              {showFolderView && (
+                <span className="text-xs text-slate-500 font-medium">
+                  Menampilkan <b>{currentChildFolders.length}</b> folder sub-menu
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* ==================== MODE 1: TAMPILAN KARTU FOLDER SUB-MENU ==================== */}
+          {showFolderView ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {currentChildFolders.map(({ node, compId, depth }) => {
+                const subCount = Array.isArray(node.children) ? node.children.length : 0;
+                const allCodesSet = new Set(collectAllCodes(node));
+                const compDocs = documents.filter((d) => d.component_id === compId);
+                const docCount = depth === 0
+                  ? compDocs.length
+                  : compDocs.filter((d) => allCodesSet.has(d.indicator_code.trim())).length;
+
+                return (
+                  <button
+                    key={node.id}
+                    onClick={() => handleSelectTreeNode(compId, node, depth)}
+                    className="group text-left bg-white hover:bg-emerald-50/40 rounded-2xl p-5 border border-slate-200 hover:border-emerald-400 shadow-xs hover:shadow-md transition flex flex-col justify-between gap-4"
+                  >
+                    <div className="flex items-start justify-between gap-3 w-full">
+                      <div className="flex items-center gap-3">
+                        <div className="w-11 h-11 rounded-xl bg-amber-100/80 border border-amber-200 text-amber-700 group-hover:bg-emerald-800 group-hover:text-amber-300 group-hover:border-emerald-800 flex items-center justify-center shrink-0 transition">
+                          <Folder className="w-5 h-5" />
+                        </div>
+                        <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-200 text-xs font-bold">
+                          {node.code}
+                        </span>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-700 group-hover:translate-x-0.5 transition shrink-0 mt-1" />
+                    </div>
+
+                    <div>
+                      <h3 className="font-bold text-slate-800 group-hover:text-emerald-950 text-sm leading-snug line-clamp-2">
+                        {node.name}
+                      </h3>
+                    </div>
+
+                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-medium text-slate-500 w-full">
+                      <span>
+                        {subCount > 0 ? `${subCount} Sub-Menu` : 'Folder Dokumen'}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full font-bold ${
+                          docCount > 0
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-slate-100 text-slate-500'
+                        }`}
+                      >
+                        {docCount} Dokumen
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          ) : displayedDocuments.length === 0 ? (
+            /* ==================== MODE 2: MENU PALING UJUNG TAPI BELUM ADA DOKUMEN ==================== */
             <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center">
               <FolderOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-              <h3 className="text-base font-bold text-slate-700">Belum Ada Dokumen Bukti Fisik</h3>
+              <h3 className="text-base font-bold text-slate-700">
+                {isSearching ? 'Dokumen Tidak Ditemukan' : 'Belum Ada Dokumen di Folder Ini'}
+              </h3>
               <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-                {role === 'admin'
-                  ? 'Klik tombol "+ Tambah Bukti" atau "Unggah Massal" di pojok kanan atas untuk mulai mengarsipkan dokumen pada menu ini.'
-                  : 'Belum ada dokumen yang diunggah oleh operator madrasah pada bagian ini.'}
+                {isSearching
+                  ? `Tidak ada dokumen yang cocok dengan kata kunci "${searchQuery}".`
+                  : role === 'admin'
+                  ? 'Klik tombol "+ Tambah Bukti" di pojok kanan atas untuk mengunggah dokumen bukti fisik pada folder ini.'
+                  : 'Belum ada dokumen bukti fisik yang diunggah oleh operator madrasah pada folder ini.'}
               </p>
             </div>
           ) : (
+            /* ==================== MODE 3: DAFTAR DOKUMEN (MENU TERAKHIR / HASIL PENCARIAN) ==================== */
             <div className="space-y-3.5">
-              {filteredDocuments.map((doc) => {
+              {isSearching && (
+                <div className="text-xs text-slate-500 font-medium px-1">
+                  Menampilkan <b>{displayedDocuments.length}</b> hasil pencarian untuk <b>"{searchQuery}"</b>
+                </div>
+              )}
+
+              {displayedDocuments.map((doc) => {
                 const comp = activeComponents.find((c) => c.id === doc.component_id);
                 const docEvals = Array.isArray(doc.evaluations) ? doc.evaluations : [];
                 const myEval = role === 'supervisor'
