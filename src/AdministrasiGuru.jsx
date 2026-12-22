@@ -2,7 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Users, Plus, Search, ArrowLeft, Eye, Edit3, Trash2, X, Save,
   FileText, Link as LinkIcon, ExternalLink, Award, MessageSquare,
-  UserCheck, CheckCircle2, Camera, Download, FolderOpen, GraduationCap
+  UserCheck, CheckCircle2, Camera, Download, Folder, FolderOpen,
+  FolderPlus, ChevronRight, GraduationCap, KeyRound
 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -21,46 +22,110 @@ const getPredicateBadgeStyle = (predicate) => {
   return found ? found.color : 'bg-slate-100 text-slate-800 border-slate-300';
 };
 
-const DOC_CATEGORIES = [
-  'Modul Ajar / RPP',
-  'Program Tahunan (Prota)',
-  'Program Semester (Promes)',
-  'Alur Tujuan Pembelajaran (ATP) / Silabus',
-  'Kriteria Ketercapaian (KKTP) / KKM',
-  'Kalender Pendidikan & Jadwal Mengajar',
-  'Daftar Nilai & Asesmen',
-  'Jurnal Mengajar / Agenda Kelas',
-  'Daftar Hadir Siswa',
-  'Administrasi Wali Kelas / Lainnya'
-];
+// ==================== HELPER FOLDER REKURSIF (UNLIMITED NESTING) ====================
+const normalizeFolders = (nodes) => {
+  if (!Array.isArray(nodes)) return [];
+  return nodes.map((n, idx) => ({
+    id: n.id || `fld-${Date.now()}-${idx}`,
+    name: n.name || `Folder ${idx + 1}`,
+    children: normalizeFolders(n.children || [])
+  }));
+};
+
+const findFolderPath = (nodes, targetId, currentPath = []) => {
+  if (!Array.isArray(nodes) || !targetId) return [];
+  for (const node of nodes) {
+    const nextPath = [...currentPath, node];
+    if (node.id === targetId) return nextPath;
+    if (Array.isArray(node.children) && node.children.length > 0) {
+      const found = findFolderPath(node.children, targetId, nextPath);
+      if (found.length > 0) return found;
+    }
+  }
+  return [];
+};
+
+const collectAllFolderIds = (node) => {
+  const ids = [node.id];
+  if (Array.isArray(node.children)) {
+    node.children.forEach((child) => {
+      ids.push(...collectAllFolderIds(child));
+    });
+  }
+  return ids;
+};
+
+const addSubFolderInTree = (nodes, parentId, newFolder) => {
+  if (!parentId) return [...nodes, newFolder];
+  return nodes.map((node) => {
+    if (node.id === parentId) {
+      return { ...node, children: [...(node.children || []), newFolder] };
+    }
+    if (Array.isArray(node.children) && node.children.length > 0) {
+      return { ...node, children: addSubFolderInTree(node.children, parentId, newFolder) };
+    }
+    return node;
+  });
+};
+
+const renameFolderInTree = (nodes, targetId, newName) => {
+  return nodes.map((node) => {
+    if (node.id === targetId) return { ...node, name: newName };
+    if (Array.isArray(node.children) && node.children.length > 0) {
+      return { ...node, children: renameFolderInTree(node.children, targetId, newName) };
+    }
+    return node;
+  });
+};
+
+const removeFolderInTree = (nodes, targetId) => {
+  return nodes
+    .filter((node) => node.id !== targetId)
+    .map((node) => ({
+      ...node,
+      children: Array.isArray(node.children) ? removeFolderInTree(node.children, targetId) : []
+    }));
+};
+
+const findFolderNameById = (nodes, targetId) => {
+  const path = findFolderPath(nodes, targetId);
+  if (path.length === 0) return 'Folder Utama';
+  return path.map((p) => p.name).join(' / ');
+};
 
 export default function AdministrasiGuru({ role, session, madrasahName, assessmentYear }) {
   const [teachers, setTeachers] = useState([]);
   const [teacherDocs, setTeacherDocs] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Navigasi: null = Daftar Kartu Guru, object = Detail Dokumen Guru tsb
+  // Navigasi: selectedTeacher & currentFolderId (null = Root folder milik guru tsb)
   const [selectedTeacher, setSelectedTeacher] = useState(null);
+  const [currentFolderId, setCurrentFolderId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterCategory, setFilterCategory] = useState('ALL');
 
-  // Modal Guru (Tambah / Edit + Upload Foto Profil)
+  // Modal Guru (Tambah / Edit + Foto Profil + PIN Login Guru)
   const [showTeacherModal, setShowTeacherModal] = useState(false);
   const [editingTeacher, setEditingTeacher] = useState(null);
   const [teacherForm, setTeacherForm] = useState({
     name: '',
     nip: '',
     subject_or_class: '',
-    photo_url: ''
+    photo_url: '',
+    pin: ''
   });
   const [photoUploading, setPhotoUploading] = useState(false);
   const [isSavingTeacher, setIsSavingTeacher] = useState(false);
 
-  // Modal Dokumen Guru
+  // Modal Folder (Tambah / Rename Folder)
+  const [showFolderModal, setShowFolderModal] = useState(false);
+  const [editingFolder, setEditingFolder] = useState(null);
+  const [folderNameInput, setFolderNameInput] = useState('');
+  const [isSavingFolder, setIsSavingFolder] = useState(false);
+
+  // Modal Dokumen Guru (Tanpa pilihan kriteria/kategori tetap)
   const [showDocModal, setShowDocModal] = useState(false);
   const [editingDoc, setEditingDoc] = useState(null);
   const [docForm, setDocForm] = useState({
-    category: DOC_CATEGORIES[0],
     title: '',
     semester: 'Ganjil',
     academic_year: `${assessmentYear}/${Number(assessmentYear) + 1}`,
@@ -79,6 +144,10 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
   const [evalComment, setEvalComment] = useState('');
   const [isSavingEval, setIsSavingEval] = useState(false);
 
+  // Apakah user saat ini boleh mengelola folder & dokumen guru yang sedang dibuka?
+  const canManageCurrentTeacher =
+    role === 'admin' || (role === 'teacher' && selectedTeacher?.id === session?.teacherId);
+
   useEffect(() => {
     fetchData();
   }, []);
@@ -94,7 +163,12 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
       if (tErr) throw tErr;
       if (dErr) throw dErr;
 
-      setTeachers(tData || []);
+      const normalizedTeachers = (tData || []).map((t) => ({
+        ...t,
+        folders: normalizeFolders(t.folders || [])
+      }));
+
+      setTeachers(normalizedTeachers);
       setTeacherDocs(
         (dData || []).map((d) => ({
           ...d,
@@ -102,9 +176,12 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
         }))
       );
 
-      // Sinkronkan guru yang sedang dibuka jika ada perubahan profil
-      if (selectedTeacher) {
-        const updated = (tData || []).find((t) => t.id === selectedTeacher.id);
+      // Jika login sebagai Guru, langsung buka profil guru tersebut
+      if (role === 'teacher' && session?.teacherId) {
+        const me = normalizedTeachers.find((t) => t.id === session.teacherId);
+        setSelectedTeacher(me || null);
+      } else if (selectedTeacher) {
+        const updated = normalizedTeachers.find((t) => t.id === selectedTeacher.id);
         setSelectedTeacher(updated || null);
       }
     } catch (err) {
@@ -114,7 +191,23 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
     }
   };
 
-  // ==================== FILTER GURU & DOKUMEN ====================
+  // ==================== HITUNG FOLDER & DOKUMEN SAAT INI ====================
+  const teacherFolders = useMemo(() => {
+    return selectedTeacher ? normalizeFolders(selectedTeacher.folders || []) : [];
+  }, [selectedTeacher]);
+
+  const folderPath = useMemo(() => {
+    if (!currentFolderId) return [];
+    return findFolderPath(teacherFolders, currentFolderId);
+  }, [teacherFolders, currentFolderId]);
+
+  const activeFolder = folderPath.length > 0 ? folderPath[folderPath.length - 1] : null;
+
+  const childFolders = useMemo(() => {
+    if (!selectedTeacher) return [];
+    return activeFolder ? activeFolder.children || [] : teacherFolders;
+  }, [selectedTeacher, activeFolder, teacherFolders]);
+
   const filteredTeachers = useMemo(() => {
     if (!searchQuery.trim()) return teachers;
     const q = searchQuery.toLowerCase();
@@ -126,22 +219,24 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
     );
   }, [teachers, searchQuery]);
 
-  const currentTeacherDocs = useMemo(() => {
+  const isSearching = searchQuery.trim() !== '';
+
+  const currentDocs = useMemo(() => {
     if (!selectedTeacher) return [];
-    return teacherDocs.filter((doc) => {
-      if (doc.teacher_id !== selectedTeacher.id) return false;
-      if (filterCategory !== 'ALL' && doc.category !== filterCategory) return false;
-      if (searchQuery.trim() !== '') {
-        const q = searchQuery.toLowerCase();
-        return (
+    const docsOfTeacher = teacherDocs.filter((d) => d.teacher_id === selectedTeacher.id);
+
+    if (isSearching) {
+      const q = searchQuery.toLowerCase();
+      return docsOfTeacher.filter(
+        (doc) =>
           doc.title.toLowerCase().includes(q) ||
-          doc.category.toLowerCase().includes(q) ||
           (doc.notes && doc.notes.toLowerCase().includes(q))
-        );
-      }
-      return true;
-    });
-  }, [teacherDocs, selectedTeacher, filterCategory, searchQuery]);
+      );
+    }
+
+    // Tampilkan dokumen yang berada tepat di folder yang sedang dibuka (null = root)
+    return docsOfTeacher.filter((doc) => (doc.folder_id || null) === (currentFolderId || null));
+  }, [teacherDocs, selectedTeacher, currentFolderId, isSearching, searchQuery]);
 
   // ==================== UPLOAD FOTO PROFIL GURU ====================
   const handlePhotoUpload = async (e) => {
@@ -157,10 +252,7 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
 
       if (upErr) throw upErr;
 
-      const { data: pubData } = supabase.storage
-        .from('pkkm-pdfs')
-        .getPublicUrl(filePath);
-
+      const { data: pubData } = supabase.storage.from('pkkm-pdfs').getPublicUrl(filePath);
       setTeacherForm((prev) => ({ ...prev, photo_url: pubData.publicUrl }));
     } catch (err) {
       alert('Gagal mengunggah foto profil: ' + err.message);
@@ -169,10 +261,10 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
     }
   };
 
-  // ==================== CRUD GURU ====================
+  // ==================== CRUD GURU (ADMIN) ====================
   const openAddTeacher = () => {
     setEditingTeacher(null);
-    setTeacherForm({ name: '', nip: '', subject_or_class: '', photo_url: '' });
+    setTeacherForm({ name: '', nip: '', subject_or_class: '', photo_url: '', pin: '' });
     setShowTeacherModal(true);
   };
 
@@ -183,7 +275,8 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
       name: teacher.name,
       nip: teacher.nip || '',
       subject_or_class: teacher.subject_or_class || '',
-      photo_url: teacher.photo_url || ''
+      photo_url: teacher.photo_url || '',
+      pin: teacher.pin || ''
     });
     setShowTeacherModal(true);
   };
@@ -193,21 +286,31 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
     if (!teacherForm.name.trim()) return;
     setIsSavingTeacher(true);
     try {
+      const cleanPin = teacherForm.pin.trim();
+      if (cleanPin) {
+        const duplicate = teachers.find(
+          (t) => t.pin === cleanPin && (!editingTeacher || t.id !== editingTeacher.id)
+        );
+        if (duplicate) {
+          alert(`PIN "${cleanPin}" sudah digunakan oleh ${duplicate.name}. Gunakan PIN berbeda.`);
+          setIsSavingTeacher(false);
+          return;
+        }
+      }
+
       const payload = {
         name: teacherForm.name.trim(),
         nip: teacherForm.nip.trim(),
         subject_or_class: teacherForm.subject_or_class.trim(),
-        photo_url: teacherForm.photo_url || ''
+        photo_url: teacherForm.photo_url || '',
+        pin: cleanPin
       };
 
       if (editingTeacher) {
-        const { error } = await supabase
-          .from('teachers')
-          .update(payload)
-          .eq('id', editingTeacher.id);
+        const { error } = await supabase.from('teachers').update(payload).eq('id', editingTeacher.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from('teachers').insert([payload]);
+        const { error } = await supabase.from('teachers').insert([{ ...payload, folders: [] }]);
         if (error) throw error;
       }
 
@@ -222,14 +325,106 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
 
   const handleDeleteTeacher = async (teacher, e) => {
     if (e) e.stopPropagation();
-    if (!window.confirm(`Hapus profil "${teacher.name}" beserta seluruh dokumen administrasinya?`)) return;
+    if (!window.confirm(`Hapus profil "${teacher.name}" beserta seluruh folder dan dokumen administrasinya?`)) return;
     try {
       const { error } = await supabase.from('teachers').delete().eq('id', teacher.id);
       if (error) throw error;
-      if (selectedTeacher?.id === teacher.id) setSelectedTeacher(null);
+      if (selectedTeacher?.id === teacher.id) {
+        setSelectedTeacher(null);
+        setCurrentFolderId(null);
+      }
       await fetchData();
     } catch (err) {
       alert('Gagal menghapus guru: ' + err.message);
+    }
+  };
+
+  // ==================== CRUD FOLDER & SUB-FOLDER BEBAS ====================
+  const openAddFolder = () => {
+    setEditingFolder(null);
+    setFolderNameInput('');
+    setShowFolderModal(true);
+  };
+
+  const openRenameFolder = (folder, e) => {
+    if (e) e.stopPropagation();
+    setEditingFolder(folder);
+    setFolderNameInput(folder.name);
+    setShowFolderModal(true);
+  };
+
+  const handleSaveFolder = async (e) => {
+    e.preventDefault();
+    const cleanName = folderNameInput.trim();
+    if (!cleanName || !selectedTeacher) return;
+    setIsSavingFolder(true);
+
+    try {
+      let updatedFolders;
+      if (editingFolder) {
+        updatedFolders = renameFolderInTree(teacherFolders, editingFolder.id, cleanName);
+      } else {
+        const newFolder = {
+          id: `fld-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: cleanName,
+          children: []
+        };
+        updatedFolders = addSubFolderInTree(teacherFolders, currentFolderId, newFolder);
+      }
+
+      const { error } = await supabase
+        .from('teachers')
+        .update({ folders: updatedFolders })
+        .eq('id', selectedTeacher.id);
+
+      if (error) throw error;
+
+      setSelectedTeacher((prev) => (prev ? { ...prev, folders: updatedFolders } : null));
+      setTeachers((prev) =>
+        prev.map((t) => (t.id === selectedTeacher.id ? { ...t, folders: updatedFolders } : t))
+      );
+      setShowFolderModal(false);
+    } catch (err) {
+      alert('Gagal menyimpan folder: ' + err.message);
+    } finally {
+      setIsSavingFolder(false);
+    }
+  };
+
+  const handleDeleteFolder = async (folder, e) => {
+    if (e) e.stopPropagation();
+    if (
+      !window.confirm(
+        `Hapus folder "${folder.name}" beserta seluruh sub-folder dan dokumen di dalamnya?`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      const idsToDelete = collectAllFolderIds(folder);
+      const updatedFolders = removeFolderInTree(teacherFolders, folder.id);
+
+      // Hapus dokumen yang ada di folder tersebut atau sub-foldernya
+      await supabase
+        .from('teacher_docs')
+        .delete()
+        .eq('teacher_id', selectedTeacher.id)
+        .in('folder_id', idsToDelete);
+
+      const { error } = await supabase
+        .from('teachers')
+        .update({ folders: updatedFolders })
+        .eq('id', selectedTeacher.id);
+
+      if (error) throw error;
+
+      if (currentFolderId && idsToDelete.includes(currentFolderId)) {
+        setCurrentFolderId(null);
+      }
+      await fetchData();
+    } catch (err) {
+      alert('Gagal menghapus folder: ' + err.message);
     }
   };
 
@@ -238,7 +433,6 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
     setEditingDoc(null);
     setSelectedFile(null);
     setDocForm({
-      category: DOC_CATEGORIES[0],
       title: '',
       semester: 'Ganjil',
       academic_year: `${assessmentYear}/${Number(assessmentYear) + 1}`,
@@ -254,7 +448,6 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
     setEditingDoc(doc);
     setSelectedFile(null);
     setDocForm({
-      category: doc.category,
       title: doc.title,
       semester: doc.semester || 'Ganjil',
       academic_year: doc.academic_year || `${assessmentYear}/${Number(assessmentYear) + 1}`,
@@ -284,10 +477,7 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
 
           if (upErr) throw upErr;
 
-          const { data: pubData } = supabase.storage
-            .from('pkkm-pdfs')
-            .getPublicUrl(filePath);
-
+          const { data: pubData } = supabase.storage.from('pkkm-pdfs').getPublicUrl(filePath);
           finalUrl = pubData.publicUrl;
           finalFileName = selectedFile.name;
         } else if (!editingDoc) {
@@ -301,9 +491,11 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
         return;
       }
 
+      const folderLabel = activeFolder ? activeFolder.name : 'Folder Utama';
       const payload = {
         teacher_id: selectedTeacher.id,
-        category: docForm.category,
+        folder_id: editingDoc ? editingDoc.folder_id : (currentFolderId || null),
+        category: folderLabel,
         title: docForm.title.trim(),
         semester: docForm.semester,
         academic_year: docForm.academic_year.trim(),
@@ -314,15 +506,10 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
       };
 
       if (editingDoc) {
-        const { error } = await supabase
-          .from('teacher_docs')
-          .update(payload)
-          .eq('id', editingDoc.id);
+        const { error } = await supabase.from('teacher_docs').update(payload).eq('id', editingDoc.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase
-          .from('teacher_docs')
-          .insert([{ ...payload, evaluations: [] }]);
+        const { error } = await supabase.from('teacher_docs').insert([{ ...payload, evaluations: [] }]);
         if (error) throw error;
       }
 
@@ -411,16 +598,28 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
     targetDocs.forEach((item) => {
       const teacher = teachers.find((t) => t.id === item.teacher_id);
       const tName = teacher ? teacher.name : 'Guru';
+      const folderLoc = teacher
+        ? findFolderNameById(teacher.folders || [], item.folder_id)
+        : item.category || 'Folder Utama';
       const evals = Array.isArray(item.evaluations) ? item.evaluations : [];
 
       if (evals.length === 0) {
-        rows.push([no++, tName, item.category, item.title, `${item.semester} ${item.academic_year}`, '-', 'Belum Dinilai', '-']);
+        rows.push([
+          no++,
+          tName,
+          folderLoc,
+          item.title,
+          `${item.semester} ${item.academic_year}`,
+          '-',
+          'Belum Dinilai',
+          '-'
+        ]);
       } else {
         evals.forEach((ev, idx) => {
           rows.push([
             idx === 0 ? no++ : '',
             idx === 0 ? tName : '',
-            idx === 0 ? item.category : '',
+            idx === 0 ? folderLoc : '',
             idx === 0 ? item.title : '',
             idx === 0 ? `${item.semester} ${item.academic_year}` : '',
             ev.supervisor_name || 'Pengawas',
@@ -437,7 +636,7 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
 
     autoTable(doc, {
       startY: 28,
-      head: [['No', 'Nama Guru', 'Jenis Administrasi', 'Judul Dokumen', 'Semester/TA', 'Pengawas', 'Predikat', 'Catatan Evaluasi']],
+      head: [['No', 'Nama Guru', 'Folder', 'Judul Dokumen', 'Semester/TA', 'Pengawas', 'Predikat', 'Catatan Evaluasi']],
       body: rows,
       theme: 'grid',
       styles: { fontSize: 8, cellPadding: 2.5, valign: 'top' },
@@ -448,9 +647,22 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
     doc.save(`Rekap_Administrasi_Guru_${suffix}_${assessmentYear}.pdf`);
   };
 
+  // ==================== NAVIGASI KEMBALI SATU TINGKAT ====================
+  const handleGoBack = () => {
+    setSearchQuery('');
+    if (folderPath.length > 1) {
+      setCurrentFolderId(folderPath[folderPath.length - 2].id);
+    } else if (folderPath.length === 1) {
+      setCurrentFolderId(null);
+    } else if (role !== 'teacher') {
+      setSelectedTeacher(null);
+      setCurrentFolderId(null);
+    }
+  };
+
   // ==================== KOMPONEN AVATAR GURU ====================
   const TeacherAvatar = ({ teacher, size = 'md' }) => {
-    const dim = size === 'lg' ? 'w-16 h-16' : 'w-14 h-14';
+    const dim = size === 'lg' ? 'w-14 h-14' : 'w-14 h-14';
     const initials = (teacher.name || 'G')
       .split(' ')
       .slice(0, 2)
@@ -479,30 +691,27 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
     <div className="space-y-5">
       {/* Header Aksi Halaman Administrasi Guru */}
       <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          {selectedTeacher && (
+        <div className="flex items-center gap-3 min-w-0">
+          {selectedTeacher && (role !== 'teacher' || currentFolderId) && (
             <button
-              onClick={() => {
-                setSelectedTeacher(null);
-                setSearchQuery('');
-                setFilterCategory('ALL');
-              }}
+              onClick={handleGoBack}
               className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition shrink-0"
-              title="Kembali ke Daftar Guru"
+              title="Kembali"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
           )}
-          <div>
+          {selectedTeacher && <TeacherAvatar teacher={selectedTeacher} size="lg" />}
+          <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-xs text-emerald-700 font-semibold">
-              <GraduationCap className="w-4 h-4" />
+              <GraduationCap className="w-4 h-4 shrink-0" />
               <span>Administrasi Pembelajaran Guru</span>
             </div>
-            <h2 className="text-base sm:text-lg font-bold text-slate-800">
+            <h2 className="text-base sm:text-lg font-bold text-slate-800 truncate">
               {selectedTeacher ? selectedTeacher.name : `Daftar Guru (${teachers.length} Orang)`}
             </h2>
             {selectedTeacher && (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 truncate">
                 {selectedTeacher.subject_or_class || 'Guru Madrasah'}
                 {selectedTeacher.nip ? ` • NIP: ${selectedTeacher.nip}` : ''}
               </p>
@@ -510,7 +719,7 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             onClick={handleDownloadRecapPDF}
             className="flex items-center gap-1.5 px-3 py-2 bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-200 rounded-xl text-xs font-semibold transition"
@@ -529,47 +738,94 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
             </button>
           )}
 
-          {role === 'admin' && selectedTeacher && (
-            <button
-              onClick={openAddDoc}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-800 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition"
-            >
-              <Plus className="w-4 h-4" />
-              Tambah Dokumen
-            </button>
+          {canManageCurrentTeacher && selectedTeacher && (
+            <>
+              <button
+                onClick={openAddFolder}
+                className="flex items-center gap-1.5 px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-xl text-xs font-semibold transition"
+              >
+                <FolderPlus className="w-4 h-4 text-amber-700" />
+                {currentFolderId ? 'Buat Sub-Folder' : 'Buat Folder'}
+              </button>
+              <button
+                onClick={openAddDoc}
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-800 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition"
+              >
+                <Plus className="w-4 h-4" />
+                Tambah Dokumen
+              </button>
+            </>
           )}
         </div>
       </div>
 
-      {/* Bar Pencarian & Filter */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={
-              selectedTeacher
-                ? 'Cari judul dokumen atau jenis administrasi...'
-                : 'Cari nama guru, NIP, atau mapel/kelas...'
-            }
-            className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600"
-          />
+      {/* Breadcrumb Folder saat berada di dalam Profil Guru */}
+      {selectedTeacher && (
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-2.5 rounded-xl border border-slate-200/80 text-xs">
+          <div className="flex items-center gap-1 text-slate-500 overflow-x-auto">
+            {role !== 'teacher' && (
+              <>
+                <button
+                  onClick={() => {
+                    setSelectedTeacher(null);
+                    setCurrentFolderId(null);
+                    setSearchQuery('');
+                  }}
+                  className="hover:text-emerald-800 hover:underline font-medium shrink-0"
+                >
+                  Daftar Guru
+                </button>
+                <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+              </>
+            )}
+            <button
+              onClick={() => {
+                setCurrentFolderId(null);
+                setSearchQuery('');
+              }}
+              className={`hover:underline shrink-0 ${
+                !currentFolderId ? 'font-bold text-emerald-800' : 'hover:text-emerald-800'
+              }`}
+            >
+              {selectedTeacher.name}
+            </button>
+            {folderPath.map((fld, idx) => {
+              const isLast = idx === folderPath.length - 1;
+              return (
+                <React.Fragment key={fld.id}>
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                  <button
+                    onClick={() => {
+                      setCurrentFolderId(fld.id);
+                      setSearchQuery('');
+                    }}
+                    className={`hover:underline shrink-0 ${
+                      isLast ? 'font-bold text-emerald-800' : 'hover:text-emerald-800'
+                    }`}
+                  >
+                    {fld.name}
+                  </button>
+                </React.Fragment>
+              );
+            })}
+          </div>
         </div>
+      )}
 
-        {selectedTeacher && (
-          <select
-            value={filterCategory}
-            onChange={(e) => setFilterCategory(e.target.value)}
-            className="px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-          >
-            <option value="ALL">Semua Jenis Administrasi</option>
-            {DOC_CATEGORIES.map((cat) => (
-              <option key={cat} value={cat}>{cat}</option>
-            ))}
-          </select>
-        )}
+      {/* Bar Pencarian */}
+      <div className="relative">
+        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder={
+            selectedTeacher
+              ? `Cari dokumen milik ${selectedTeacher.name}...`
+              : 'Cari nama guru, NIP, atau mapel/kelas...'
+          }
+          className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600"
+        />
       </div>
 
       {isLoading ? (
@@ -582,7 +838,7 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
             <h3 className="text-base font-bold text-slate-700">Belum Ada Data Guru</h3>
             <p className="text-xs text-slate-500 mt-1">
               {role === 'admin'
-                ? 'Klik tombol "+ Tambah Guru" untuk mulai menambahkan profil guru beserta foto dan dokumen administrasinya.'
+                ? 'Klik tombol "+ Tambah Guru" untuk menambahkan profil guru beserta foto dan PIN login masing-masing.'
                 : 'Belum ada data guru yang ditambahkan oleh Admin Madrasah.'}
             </p>
           </div>
@@ -590,13 +846,14 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredTeachers.map((teacher) => {
               const docCount = teacherDocs.filter((d) => d.teacher_id === teacher.id).length;
+              const folderCount = (teacher.folders || []).length;
               return (
                 <div
                   key={teacher.id}
                   onClick={() => {
                     setSelectedTeacher(teacher);
+                    setCurrentFolderId(null);
                     setSearchQuery('');
-                    setFilterCategory('ALL');
                   }}
                   className="group bg-white hover:bg-emerald-50/40 rounded-2xl p-4 border border-slate-200 hover:border-emerald-400 shadow-xs hover:shadow-md cursor-pointer transition flex flex-col justify-between gap-4"
                 >
@@ -620,16 +877,29 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
                   </div>
 
                   <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                    <span className="px-2.5 py-1 bg-emerald-100 text-emerald-900 rounded-full text-[11px] font-bold">
-                      {docCount} Dokumen
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="px-2 py-0.5 bg-amber-100 text-amber-900 rounded-full text-[11px] font-bold">
+                        {folderCount} Folder
+                      </span>
+                      <span className="px-2 py-0.5 bg-emerald-100 text-emerald-900 rounded-full text-[11px] font-bold">
+                        {docCount} Dokumen
+                      </span>
+                    </div>
 
                     {role === 'admin' && (
                       <div className="flex items-center gap-1">
+                        {teacher.pin && (
+                          <span
+                            className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded-md text-[10px] font-mono font-bold flex items-center gap-1"
+                            title="PIN Login Guru"
+                          >
+                            <KeyRound className="w-3 h-3" /> {teacher.pin}
+                          </span>
+                        )}
                         <button
                           onClick={(e) => openEditTeacher(teacher, e)}
                           className="p-1.5 text-slate-400 hover:text-amber-700 hover:bg-amber-50 rounded-lg"
-                          title="Edit Profil & Foto Guru"
+                          title="Edit Profil, Foto & PIN Guru"
                         >
                           <Edit3 className="w-4 h-4" />
                         </button>
@@ -649,146 +919,235 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
           </div>
         )
       ) : (
-        /* ==================== TAMPILAN 2: DAFTAR DOKUMEN GURU ==================== */
-        currentTeacherDocs.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center">
-            <FolderOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-            <h3 className="text-base font-bold text-slate-700">Belum Ada Dokumen Administrasi</h3>
-            <p className="text-xs text-slate-500 mt-1">
-              {role === 'admin'
-                ? `Klik tombol "+ Tambah Dokumen" untuk mengunggah perangkat pembelajaran milik ${selectedTeacher.name}.`
-                : `${selectedTeacher.name} belum memiliki dokumen pada kategori ini.`}
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-3.5">
-            {currentTeacherDocs.map((doc) => {
-              const docEvals = Array.isArray(doc.evaluations) ? doc.evaluations : [];
-              const myEval =
-                role === 'supervisor'
-                  ? docEvals.find((ev) => ev.supervisor_id === session?.supervisorId)
-                  : null;
+        /* ==================== TAMPILAN 2: FOLDER & DOKUMEN DI DALAM PROFIL GURU ==================== */
+        <div className="space-y-5">
+          {/* Daftar Sub-Folder Bebas (Jika tidak sedang mencari) */}
+          {!isSearching && childFolders.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1">
+                Folder ({childFolders.length})
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {childFolders.map((folder) => {
+                  const subCount = (folder.children || []).length;
+                  const allIds = new Set(collectAllFolderIds(folder));
+                  const docCount = teacherDocs.filter(
+                    (d) => d.teacher_id === selectedTeacher.id && allIds.has(d.folder_id)
+                  ).length;
 
-              return (
-                <div
-                  key={doc.id}
-                  className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs hover:border-emerald-300 transition space-y-3"
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="flex items-start gap-3.5">
-                      <div
-                        className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
-                          doc.file_type === 'pdf'
-                            ? 'bg-red-50 text-red-700 border border-red-200'
-                            : 'bg-blue-50 text-blue-700 border border-blue-200'
-                        }`}
-                      >
-                        {doc.file_type === 'pdf' ? (
-                          <FileText className="w-5 h-5" />
-                        ) : (
-                          <LinkIcon className="w-5 h-5" />
+                  return (
+                    <div
+                      key={folder.id}
+                      onClick={() => {
+                        setCurrentFolderId(folder.id);
+                        setSearchQuery('');
+                      }}
+                      className="group bg-white hover:bg-emerald-50/40 rounded-2xl p-4 border border-slate-200 hover:border-emerald-400 shadow-xs hover:shadow-md cursor-pointer transition flex flex-col justify-between gap-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-xl bg-amber-100/80 border border-amber-200 text-amber-700 group-hover:bg-emerald-800 group-hover:text-amber-300 group-hover:border-emerald-800 flex items-center justify-center shrink-0 transition">
+                            <Folder className="w-5 h-5" />
+                          </div>
+                          <h3 className="font-bold text-slate-800 group-hover:text-emerald-950 text-sm leading-snug line-clamp-2">
+                            {folder.name}
+                          </h3>
+                        </div>
+
+                        {canManageCurrentTeacher && (
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              onClick={(e) => openRenameFolder(folder, e)}
+                              className="p-1.5 text-slate-400 hover:text-amber-700 hover:bg-amber-50 rounded-lg"
+                              title="Ubah Nama Folder"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={(e) => handleDeleteFolder(folder, e)}
+                              className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg"
+                              title="Hapus Folder"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         )}
                       </div>
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2 mb-1">
-                          <span className="px-2 py-0.5 bg-emerald-50 text-emerald-800 text-[11px] font-semibold rounded-md">
-                            {doc.category}
-                          </span>
-                          <span className="text-[11px] text-slate-400 font-medium">
-                            • Semester {doc.semester} ({doc.academic_year})
-                          </span>
-                        </div>
-                        <h3 className="font-bold text-slate-800 text-sm sm:text-base">{doc.title}</h3>
-                        {doc.notes && <p className="text-xs text-slate-500 mt-1">{doc.notes}</p>}
-                      </div>
-                    </div>
 
-                    <div className="flex flex-wrap items-center gap-2 self-end sm:self-center shrink-0">
-                      <button
-                        onClick={() => setPreviewDoc(doc)}
-                        className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-xl text-xs font-semibold transition"
-                      >
-                        <Eye className="w-4 h-4" />
-                        Lihat Bukti
-                      </button>
-
-                      {role === 'supervisor' && (
-                        <button
-                          onClick={() => openEvalModal(doc)}
-                          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
-                            myEval
-                              ? 'bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300'
-                              : 'bg-emerald-800 hover:bg-emerald-700 text-white'
+                      <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] font-medium text-slate-500">
+                        <span>{subCount > 0 ? `${subCount} Sub-Folder` : 'Folder Dokumen'}</span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full font-bold ${
+                            docCount > 0
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-slate-100 text-slate-500'
                           }`}
                         >
-                          <Award className="w-4 h-4" />
-                          {myEval ? 'Edit Evaluasi' : 'Beri Evaluasi'}
-                        </button>
-                      )}
-
-                      {role === 'admin' && (
-                        <>
-                          <button
-                            onClick={() => openEditDoc(doc)}
-                            className="p-2 text-slate-500 hover:text-amber-700 hover:bg-amber-50 rounded-xl"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteDoc(doc)}
-                            className="p-2 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-xl"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </>
-                      )}
+                          {docCount} Dokumen
+                        </span>
+                      </div>
                     </div>
-                  </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
-                  {role === 'supervisor' && myEval && (
-                    <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-amber-50/50 p-3 rounded-xl">
-                      <div className="flex items-start gap-2 text-xs">
-                        <MessageSquare className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          {/* Daftar Dokumen di Folder Saat Ini / Hasil Pencarian */}
+          {currentDocs.length > 0 ? (
+            <div className="space-y-3">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1">
+                {isSearching
+                  ? `Hasil Pencarian (${currentDocs.length} Dokumen)`
+                  : `Dokumen di Folder Ini (${currentDocs.length})`}
+              </div>
+              {currentDocs.map((doc) => {
+                const docEvals = Array.isArray(doc.evaluations) ? doc.evaluations : [];
+                const myEval =
+                  role === 'supervisor'
+                    ? docEvals.find((ev) => ev.supervisor_id === session?.supervisorId)
+                    : null;
+
+                return (
+                  <div
+                    key={doc.id}
+                    className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs hover:border-emerald-300 transition space-y-3"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="flex items-start gap-3.5">
+                        <div
+                          className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
+                            doc.file_type === 'pdf'
+                              ? 'bg-red-50 text-red-700 border border-red-200'
+                              : 'bg-blue-50 text-blue-700 border border-blue-200'
+                          }`}
+                        >
+                          {doc.file_type === 'pdf' ? (
+                            <FileText className="w-5 h-5" />
+                          ) : (
+                            <LinkIcon className="w-5 h-5" />
+                          )}
+                        </div>
                         <div>
-                          <span className="font-bold text-slate-700">Evaluasi Anda: </span>
-                          <span className="text-slate-600">{myEval.comment || 'Tanpa catatan.'}</span>
+                          <div className="flex flex-wrap items-center gap-2 mb-1">
+                            {isSearching && (
+                              <span className="px-2 py-0.5 bg-amber-50 text-amber-800 text-[11px] font-semibold rounded-md">
+                                {findFolderNameById(teacherFolders, doc.folder_id)}
+                              </span>
+                            )}
+                            <span className="text-[11px] text-slate-400 font-medium">
+                              Semester {doc.semester} ({doc.academic_year}) •{' '}
+                              {doc.file_type === 'pdf' ? 'PDF' : 'Tautan GDrive'}
+                            </span>
+                          </div>
+                          <h3 className="font-bold text-slate-800 text-sm sm:text-base">{doc.title}</h3>
+                          {doc.notes && <p className="text-xs text-slate-500 mt-1">{doc.notes}</p>}
                         </div>
                       </div>
-                      <span className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${getPredicateBadgeStyle(myEval.predicate)}`}>
-                        {myEval.predicate}
-                      </span>
-                    </div>
-                  )}
 
-                  {role === 'admin' && docEvals.length > 0 && (
-                    <div className="pt-3 border-t border-slate-100 space-y-2">
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                        <UserCheck className="w-3.5 h-3.5 text-emerald-700" />
-                        Hasil Evaluasi Pengawas ({docEvals.length})
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                        {docEvals.map((ev, i) => (
-                          <div key={ev.supervisor_id || i} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-bold text-slate-800">{ev.supervisor_name}</span>
-                              <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${getPredicateBadgeStyle(ev.predicate)}`}>
-                                {ev.predicate}
-                              </span>
-                            </div>
-                            <p className="text-xs text-slate-600">{ev.comment || <span className="italic text-slate-400">Tanpa catatan</span>}</p>
-                          </div>
-                        ))}
+                      <div className="flex flex-wrap items-center gap-2 self-end sm:self-center shrink-0">
+                        <button
+                          onClick={() => setPreviewDoc(doc)}
+                          className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-xl text-xs font-semibold transition"
+                        >
+                          <Eye className="w-4 h-4" />
+                          Lihat Bukti
+                        </button>
+
+                        {role === 'supervisor' && (
+                          <button
+                            onClick={() => openEvalModal(doc)}
+                            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
+                              myEval
+                                ? 'bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300'
+                                : 'bg-emerald-800 hover:bg-emerald-700 text-white'
+                            }`}
+                          >
+                            <Award className="w-4 h-4" />
+                            {myEval ? 'Edit Evaluasi' : 'Beri Evaluasi'}
+                          </button>
+                        )}
+
+                        {canManageCurrentTeacher && (
+                          <>
+                            <button
+                              onClick={() => openEditDoc(doc)}
+                              className="p-2 text-slate-500 hover:text-amber-700 hover:bg-amber-50 rounded-xl"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteDoc(doc)}
+                              className="p-2 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-xl"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )
+
+                    {role === 'supervisor' && myEval && (
+                      <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-amber-50/50 p-3 rounded-xl">
+                        <div className="flex items-start gap-2 text-xs">
+                          <MessageSquare className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                          <div>
+                            <span className="font-bold text-slate-700">Evaluasi Anda: </span>
+                            <span className="text-slate-600">{myEval.comment || 'Tanpa catatan.'}</span>
+                          </div>
+                        </div>
+                        <span className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${getPredicateBadgeStyle(myEval.predicate)}`}>
+                          {myEval.predicate}
+                        </span>
+                      </div>
+                    )}
+
+                    {(role === 'admin' || role === 'teacher') && docEvals.length > 0 && (
+                      <div className="pt-3 border-t border-slate-100 space-y-2">
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                          <UserCheck className="w-3.5 h-3.5 text-emerald-700" />
+                          Hasil Evaluasi Pengawas ({docEvals.length})
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                          {docEvals.map((ev, i) => (
+                            <div key={ev.supervisor_id || i} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-slate-800">{ev.supervisor_name}</span>
+                                <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${getPredicateBadgeStyle(ev.predicate)}`}>
+                                  {ev.predicate}
+                                </span>
+                              </div>
+                              <p className="text-xs text-slate-600">
+                                {ev.comment || <span className="italic text-slate-400">Tanpa catatan</span>}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            childFolders.length === 0 && (
+              <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center">
+                <FolderOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+                <h3 className="text-base font-bold text-slate-700">
+                  {isSearching ? 'Dokumen Tidak Ditemukan' : 'Folder Ini Masih Kosong'}
+                </h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  {canManageCurrentTeacher
+                    ? 'Klik "Buat Folder" untuk membuat pengelompokan baru atau klik "+ Tambah Dokumen" untuk langsung mengunggah file.'
+                    : 'Belum ada folder maupun dokumen di lokasi ini.'}
+                </p>
+              </div>
+            )
+          )}
+        </div>
       )}
 
-      {/* ==================== MODAL TAMBAH/EDIT GURU & FOTO PROFIL ==================== */}
+      {/* ==================== MODAL TAMBAH/EDIT GURU, FOTO PROFIL & PIN ==================== */}
       {showTeacherModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl">
@@ -800,20 +1159,18 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
             </div>
 
             <form onSubmit={handleSaveTeacher} className="p-6 space-y-4">
-              <div className="flex flex-col items-center gap-2 pb-2">
-                <div className="relative">
-                  {teacherForm.photo_url ? (
-                    <img
-                      src={teacherForm.photo_url}
-                      alt="Foto Profil"
-                      className="w-24 h-24 rounded-2xl object-cover border-2 border-emerald-200 shadow-sm"
-                    />
-                  ) : (
-                    <div className="w-24 h-24 rounded-2xl bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center text-slate-400">
-                      <Camera className="w-8 h-8" />
-                    </div>
-                  )}
-                </div>
+              <div className="flex flex-col items-center gap-2 pb-1">
+                {teacherForm.photo_url ? (
+                  <img
+                    src={teacherForm.photo_url}
+                    alt="Foto Profil"
+                    className="w-24 h-24 rounded-2xl object-cover border-2 border-emerald-200 shadow-sm"
+                  />
+                ) : (
+                  <div className="w-24 h-24 rounded-2xl bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center text-slate-400">
+                    <Camera className="w-8 h-8" />
+                  </div>
+                )}
                 <label className="px-3.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold cursor-pointer">
                   {photoUploading ? 'Mengunggah Foto...' : 'Pilih Foto Profil Guru'}
                   <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
@@ -843,16 +1200,32 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">NIP / NUPTK (Opsional)</label>
-                <input
-                  type="text"
-                  value={teacherForm.nip}
-                  onChange={(e) => setTeacherForm({ ...teacherForm, nip: e.target.value })}
-                  placeholder="19800101..."
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">NIP / NUPTK</label>
+                  <input
+                    type="text"
+                    value={teacherForm.nip}
+                    onChange={(e) => setTeacherForm({ ...teacherForm, nip: e.target.value })}
+                    placeholder="Opsional"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">PIN Login Guru</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={teacherForm.pin}
+                    onChange={(e) => setTeacherForm({ ...teacherForm, pin: e.target.value })}
+                    placeholder="Misal: 112233"
+                    className="w-full px-3 py-2 bg-amber-50 border border-amber-300 rounded-xl text-xs font-mono font-bold text-amber-950"
+                  />
+                </div>
               </div>
+              <p className="text-[11px] text-slate-500 -mt-2">
+                Berikan PIN unik agar guru ini dapat login sendiri untuk membuat folder & mengunggah dokumennya.
+              </p>
 
               <div className="pt-2 flex justify-end gap-2">
                 <button type="button" onClick={() => setShowTeacherModal(false)} className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">
@@ -867,29 +1240,58 @@ export default function AdministrasiGuru({ role, session, madrasahName, assessme
         </div>
       )}
 
-      {/* ==================== MODAL TAMBAH/EDIT DOKUMEN GURU ==================== */}
+      {/* ==================== MODAL BUAT / RENAME FOLDER ==================== */}
+      {showFolderModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 bg-emerald-950 text-white flex items-center justify-between">
+              <h3 className="font-bold text-sm">
+                {editingFolder ? 'Ubah Nama Folder' : currentFolderId ? 'Buat Sub-Folder Baru' : 'Buat Folder Baru'}
+              </h3>
+              <button onClick={() => setShowFolderModal(false)} className="text-emerald-200 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveFolder} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Folder</label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={folderNameInput}
+                  onChange={(e) => setFolderNameInput(e.target.value)}
+                  placeholder="Contoh: Perangkat Ajar Semester Ganjil"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setShowFolderModal(false)} className="px-4 py-2 text-xs font-semibold text-slate-600 rounded-xl">
+                  Batal
+                </button>
+                <button type="submit" disabled={isSavingFolder} className="px-5 py-2 bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl">
+                  {isSavingFolder ? 'Menyimpan...' : 'Simpan Folder'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL TAMBAH/EDIT DOKUMEN GURU (TANPA KRITERIA TETAP) ==================== */}
       {showDocModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl">
             <div className="px-6 py-4 bg-emerald-950 text-white flex items-center justify-between">
-              <h3 className="font-bold text-base">{editingDoc ? 'Edit Dokumen Guru' : 'Tambah Dokumen Guru'}</h3>
+              <h3 className="font-bold text-base">{editingDoc ? 'Edit Dokumen' : 'Tambah Dokumen'}</h3>
               <button onClick={() => setShowDocModal(false)} className="text-emerald-200 hover:text-white">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleSaveDoc} className="p-6 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Jenis Administrasi Pembelajaran</label>
-                <select
-                  value={docForm.category}
-                  onChange={(e) => setDocForm({ ...docForm, category: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold"
-                >
-                  {DOC_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>{cat}</option>
-                  ))}
-                </select>
+              <div className="px-3 py-2 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900">
+                Lokasi Folder: <strong>{activeFolder ? activeFolder.name : 'Folder Utama'}</strong>
               </div>
 
               <div>
