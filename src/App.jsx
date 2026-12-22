@@ -5,11 +5,12 @@ import {
   ChevronRight, ChevronDown, Folder, FolderOpen, Link as LinkIcon, Eye, X,
   Save, Shield, Layers, UploadCloud, Menu, Image as ImageIcon,
   FolderPlus, CornerDownRight, UserCheck, Users, MessageSquare,
-  Download, Award, ArrowLeft
+  Download, Award, ArrowLeft, GraduationCap
 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { supabase } from './supabaseClient';
+import AdministrasiGuru from './AdministrasiGuru';
 
 const STORAGE_SESSION_KEY = 'epkkm_msw_session_v1';
 
@@ -256,6 +257,7 @@ export default function App() {
   const [selectedNodeCode, setSelectedNodeCode] = useState('ALL');
   const [expandedNodes, setExpandedNodes] = useState({ 1: true });
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [activePage, setActivePage] = useState('pkkm');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Modal States
@@ -699,6 +701,7 @@ export default function App() {
   };
 
   const handleSelectAllMenu = () => {
+    setActivePage('pkkm');
     setSelectedComponent('ALL');
     setSelectedNodeCode('ALL');
     setSearchQuery('');
@@ -706,6 +709,7 @@ export default function App() {
   };
 
   const handleSelectTreeNode = (compId, node, depth) => {
+    setActivePage('pkkm');
     setSelectedComponent(compId);
     setSelectedNodeCode(depth === 0 ? 'ALL' : node.code);
     setSearchQuery('');
@@ -1371,7 +1375,7 @@ export default function App() {
           <button
             onClick={handleSelectAllMenu}
             className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-              selectedComponent === 'ALL'
+              activePage === 'pkkm' && selectedComponent === 'ALL'
                 ? 'bg-emerald-700 text-white shadow-sm'
                 : 'text-emerald-200 hover:bg-emerald-900/70 hover:text-white'
             }`}
@@ -1383,6 +1387,21 @@ export default function App() {
             <span className="px-2 py-0.5 rounded-full text-[11px] bg-emerald-950/60 text-emerald-200">
               {documents.length}
             </span>
+          </button>
+
+          <button
+            onClick={() => {
+              setActivePage('guru');
+              setMobileSidebarOpen(false);
+            }}
+            className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
+              activePage === 'guru'
+                ? 'bg-amber-400 text-emerald-950 shadow-sm'
+                : 'text-emerald-200 hover:bg-emerald-900/70 hover:text-white'
+            }`}
+          >
+            <GraduationCap className="w-4 h-4 shrink-0" />
+            Administrasi Guru
           </button>
 
           <div className="pt-2 pb-1 px-2 text-[10px] font-bold uppercase tracking-wider text-emerald-400/80">
@@ -1496,7 +1515,9 @@ export default function App() {
                   })}
                 </div>
                 <h2 className="text-sm sm:text-base font-bold text-slate-800 truncate">
-                  {activeLeafNode
+                  {activePage === 'guru'
+                    ? `Administrasi Pembelajaran Guru — ${settings.madrasah_name}`
+                    : activeLeafNode
                     ? `${activeLeafNode.code}: ${activeLeafNode.name}`
                     : activeCompObj
                     ? activeCompObj.name
@@ -1505,6 +1526,7 @@ export default function App() {
               </div>
             </div>
 
+            {activePage === 'pkkm' && (
             <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={handleDownloadRecapPDF}
@@ -1536,10 +1558,20 @@ export default function App() {
                 </>
               )}
             </div>
+            )}
           </div>
         </header>
 
         <main className="flex-1 p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-5">
+          {activePage === 'guru' ? (
+            <AdministrasiGuru
+              role={role}
+              session={session}
+              madrasahName={settings.madrasah_name}
+              assessmentYear={settings.assessment_year}
+            />
+          ) : (
+          <>
           {role === 'supervisor' && (
             <div className="bg-emerald-900 text-white rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
               <div className="flex items-center gap-3">
@@ -1832,6 +1864,8 @@ export default function App() {
                 );
               })}
             </div>
+          )}
+          </>
           )}
         </main>
       </div>
