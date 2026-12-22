@@ -257,7 +257,7 @@ export default function App() {
   const [selectedNodeCode, setSelectedNodeCode] = useState('ALL');
   const [expandedNodes, setExpandedNodes] = useState({ 1: true });
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [activePage, setActivePage] = useState('pkkm');
+  const [activePage, setActivePage] = useState(() => (session?.role === 'teacher' ? 'guru' : 'pkkm'));
   const [searchQuery, setSearchQuery] = useState('');
 
   // Modal States
@@ -486,7 +486,7 @@ export default function App() {
     }
   };
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     setLoginError('');
     const enteredPin = pinInput.trim();
@@ -528,6 +528,28 @@ export default function App() {
       });
       setPinInput('');
       return;
+    }
+
+    try {
+      const { data: matchedTeacher } = await supabase
+        .from('teachers')
+        .select('id, name, nip')
+        .eq('pin', enteredPin)
+        .maybeSingle();
+
+      if (matchedTeacher) {
+        saveSession({
+          role: 'teacher',
+          teacherId: matchedTeacher.id,
+          teacherName: matchedTeacher.name,
+          teacherNip: matchedTeacher.nip || ''
+        });
+        setActivePage('guru');
+        setPinInput('');
+        return;
+      }
+    } catch (err) {
+      console.error('Teacher PIN check error:', err);
     }
 
     setLoginError('PIN tidak dikenali. Silakan periksa kembali PIN Anda.');
@@ -1286,7 +1308,7 @@ export default function App() {
 
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-2">
-                Masukkan PIN Akses (Admin / Pengawas)
+                Masukkan PIN Akses (Admin / Pengawas / Guru)
               </label>
               <div className="relative">
                 <Lock className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -1372,22 +1394,24 @@ export default function App() {
         </div>
 
         <nav className="flex-1 overflow-y-auto p-3 space-y-1.5">
-          <button
-            onClick={handleSelectAllMenu}
-            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-              activePage === 'pkkm' && selectedComponent === 'ALL'
-                ? 'bg-emerald-700 text-white shadow-sm'
-                : 'text-emerald-200 hover:bg-emerald-900/70 hover:text-white'
-            }`}
-          >
-            <span className="flex items-center gap-2.5">
-              <Layers className="w-4 h-4 text-amber-300 shrink-0" />
-              Semua Komponen
-            </span>
-            <span className="px-2 py-0.5 rounded-full text-[11px] bg-emerald-950/60 text-emerald-200">
-              {documents.length}
-            </span>
-          </button>
+          {role !== 'teacher' && (
+            <button
+              onClick={handleSelectAllMenu}
+              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
+                activePage === 'pkkm' && selectedComponent === 'ALL'
+                  ? 'bg-emerald-700 text-white shadow-sm'
+                  : 'text-emerald-200 hover:bg-emerald-900/70 hover:text-white'
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <Layers className="w-4 h-4 text-amber-300 shrink-0" />
+                Semua Komponen
+              </span>
+              <span className="px-2 py-0.5 rounded-full text-[11px] bg-emerald-950/60 text-emerald-200">
+                {documents.length}
+              </span>
+            </button>
+          )}
 
           <button
             onClick={() => {
@@ -1401,21 +1425,25 @@ export default function App() {
             }`}
           >
             <GraduationCap className="w-4 h-4 shrink-0" />
-            Administrasi Guru
+            {role === 'teacher' ? 'Administrasi Saya' : 'Administrasi Guru'}
           </button>
 
-          <div className="pt-2 pb-1 px-2 text-[10px] font-bold uppercase tracking-wider text-emerald-400/80">
-            Struktur Komponen & Bukti
-          </div>
-
-          {activeComponents.map((comp) => {
-            const compDocs = documents.filter((d) => d.component_id === comp.id);
-            return (
-              <div key={comp.id}>
-                {renderSidebarTree([comp], comp.id, compDocs, 0)}
+          {role !== 'teacher' && (
+            <>
+              <div className="pt-2 pb-1 px-2 text-[10px] font-bold uppercase tracking-wider text-emerald-400/80">
+                Struktur Komponen & Bukti
               </div>
-            );
-          })}
+
+              {activeComponents.map((comp) => {
+                const compDocs = documents.filter((d) => d.component_id === comp.id);
+                return (
+                  <div key={comp.id}>
+                    {renderSidebarTree([comp], comp.id, compDocs, 0)}
+                  </div>
+                );
+              })}
+            </>
+          )}
         </nav>
 
         <div className="p-3 border-t border-emerald-900 space-y-2 bg-emerald-950">
@@ -1441,10 +1469,10 @@ export default function App() {
           <div className="flex items-center justify-between gap-2 px-2 pt-1">
             <div className="min-w-0">
               <span className="block text-[10px] text-emerald-400 uppercase tracking-wider font-semibold">
-                {role === 'admin' ? 'Administrator' : 'Pengawas Aktif'}
+                {role === 'admin' ? 'Administrator' : role === 'teacher' ? 'Guru Madrasah' : 'Pengawas Aktif'}
               </span>
               <span className="block text-xs text-white font-bold truncate">
-                {role === 'admin' ? 'Admin Madrasah' : session?.supervisorName}
+                {role === 'admin' ? 'Admin Madrasah' : role === 'teacher' ? session?.teacherName : session?.supervisorName}
               </span>
             </div>
             <button
