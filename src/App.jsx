@@ -222,6 +222,14 @@ const removeNodeInTree = (nodes, targetId) => {
     }));
 };
 
+const extractDriveKey = (url) => {
+  const clean = String(url || '').trim();
+  const m1 = clean.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+  const m2 = clean.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/);
+  const m3 = clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  return m1?.[1] || m2?.[1] || m3?.[1] || clean.toLowerCase();
+};
+
 export default function App() {
   const [session, setSession] = useState(() => {
     try {
@@ -296,6 +304,14 @@ export default function App() {
   const [bulkComponentId, setBulkComponentId] = useState(1);
   const [bulkQueue, setBulkQueue] = useState([]);
   const [isBulkUploading, setIsBulkUploading] = useState(false);
+
+  // Bulk Link Import States (Anti-Duplikat)
+  const [showBulkLinkModal, setShowBulkLinkModal] = useState(false);
+  const [bulkLinkCompId, setBulkLinkCompId] = useState(1);
+  const [bulkLinkDefaultCode, setBulkLinkDefaultCode] = useState('1.1');
+  const [bulkLinkRawText, setBulkLinkRawText] = useState('');
+  const [bulkLinkParsed, setBulkLinkParsed] = useState([]);
+  const [isSavingBulkLinks, setIsSavingBulkLinks] = useState(false);
 
   // Settings Form State
   const [settingsForm, setSettingsForm] = useState(null);
@@ -1045,6 +1061,92 @@ export default function App() {
     setIsBulkUploading(false);
   };
 
+  // ==================== IMPOR LINK MASSAL (ANTI-DUPLIKAT) ====================
+  const openBulkLinkModal = () => {
+    const defaultCompId = selectedComponent !== 'ALL' ? Number(selectedComponent) : (activeComponents[0]?.id || 1);
+    const compObj = activeComponents.find((c) => c.id === defaultCompId) || activeComponents[0];
+    const opts = getFlattenedOptions(compObj?.children || []);
+    const defaultCode = selectedNodeCode !== 'ALL' ? selectedNodeCode : (opts[0]?.code || `${defaultCompId}.1`);
+
+    setBulkLinkCompId(defaultCompId);
+    setBulkLinkDefaultCode(defaultCode);
+    setBulkLinkRawText('');
+    setBulkLinkParsed([]);
+    setShowBulkLinkModal(true);
+  };
+
+  const handleParseBulkLinks = () => {
+    const existingKeys = new Set(documents.map((d) => extractDriveKey(d.file_url)));
+    const batchKeys = new Set();
+    const lines = bulkLinkRawText.split(/\r?\n/).filter((l) => l.trim() !== '');
+    const parsed = [];
+
+    lines.forEach((line, idx) => {
+      const urlMatch = line.match(/https?:\/\/[^\s\t,;]+/i);
+      if (!urlMatch) return;
+
+      const url = urlMatch[0].trim();
+      const driveKey = extractDriveKey(url);
+      const isDuplicate = existingKeys.has(driveKey) || batchKeys.has(driveKey);
+      if (!isDuplicate) batchKeys.add(driveKey);
+
+      const rawBefore = line
+        .slice(0, urlMatch.index)
+        .replace(/[\t|,;-]+$/g, '')
+        .trim()
+        .replace(/\.pdf$/i, '');
+
+      const codeMatch = rawBefore.match(/^(\d+(?:\.\d+)+)\s*[-_.\t]?\s*(.*)$/);
+      const indicatorCode = codeMatch ? codeMatch[1] : bulkLinkDefaultCode;
+      const title = (codeMatch && codeMatch[2] ? codeMatch[2] : rawBefore) || `Dokumen Google Drive ${idx + 1}`;
+
+      parsed.push({
+        id: `${Date.now()}-${idx}`,
+        indicator_code: indicatorCode,
+        title: title.replace(/[_]+/g, ' ').trim(),
+        file_url: url,
+        isDuplicate
+      });
+    });
+
+    if (parsed.length === 0) {
+      alert('Tidak ada tautan (https://...) yang terdeteksi. Pastikan Anda menyalin kolom nama dan link dari Google Sheets.');
+      return;
+    }
+    setBulkLinkParsed(parsed);
+  };
+
+  const handleSaveBulkLinks = async () => {
+    const newItems = bulkLinkParsed.filter((item) => !item.isDuplicate && item.title.trim() && item.file_url.trim());
+    if (newItems.length === 0) {
+      alert('Tidak ada link baru untuk disimpan (semua sudah ada / duplikat).');
+      return;
+    }
+    setIsSavingBulkLinks(true);
+    try {
+      const payload = newItems.map((item) => ({
+        component_id: Number(bulkLinkCompId),
+        indicator_code: item.indicator_code.trim() || bulkLinkDefaultCode,
+        title: item.title.trim(),
+        file_type: 'link',
+        file_url: item.file_url.trim(),
+        file_name: '',
+        notes: '',
+        evaluations: []
+      }));
+
+      const { error } = await supabase.from('pkkm_documents').insert(payload);
+      if (error) throw error;
+
+      await fetchInitialData();
+      setShowBulkLinkModal(false);
+    } catch (err) {
+      alert('Gagal menyimpan link massal: ' + err.message);
+    } finally {
+      setIsSavingBulkLinks(false);
+    }
+  };
+
   // ==================== UPLOAD LOGO ====================
   const handleLogoUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -1575,6 +1677,13 @@ export default function App() {
                   >
                     <UploadCloud className="w-4 h-4" />
                     Unggah Massal
+                  </button>
+                  <button
+                    onClick={openBulkLinkModal}
+                    className="flex items-center gap-1.5 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-xl text-xs font-semibold transition"
+                  >
+                    <LinkIcon className="w-4 h-4" />
+                    <span className="hidden sm:inline">Impor Link</span>
                   </button>
                   <button
                     onClick={openAddModal}
@@ -2326,6 +2435,169 @@ export default function App() {
                 className="px-5 py-2 bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold rounded-xl"
               >
                 {isBulkUploading ? 'Sedang Mengunggah...' : 'Mulai Unggah Semua'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL IMPOR LINK MASSAL (ANTI-DUPLIKAT) ==================== */}
+      {showBulkLinkModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[88vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 bg-emerald-950 text-white flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-base">Impor Link Google Drive Massal</h3>
+                <p className="text-[11px] text-emerald-200">Otomatis anti-duplikat: link yang sudah tersimpan akan dilewati.</p>
+              </div>
+              <button onClick={() => setShowBulkLinkModal(false)} className="text-emerald-200 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-4 flex-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Komponen Penilaian</label>
+                  <select
+                    value={bulkLinkCompId}
+                    onChange={(e) => {
+                      const newId = Number(e.target.value);
+                      const compObj = activeComponents.find((c) => c.id === newId);
+                      const opts = getFlattenedOptions(compObj?.children || []);
+                      setBulkLinkCompId(newId);
+                      setBulkLinkDefaultCode(opts[0]?.code || `${newId}.1`);
+                    }}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs"
+                  >
+                    {activeComponents.map((c) => (
+                      <option key={c.id} value={c.id}>{c.code}. {c.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Sub-Menu / Kode Default</label>
+                  <select
+                    value={bulkLinkDefaultCode}
+                    onChange={(e) => setBulkLinkDefaultCode(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold"
+                  >
+                    {getFlattenedOptions(
+                      activeComponents.find((c) => c.id === Number(bulkLinkCompId))?.children || []
+                    ).map((opt) => (
+                      <option key={opt.code} value={opt.code}>{opt.label}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Tempel (Ctrl+V) Daftar Nama & Link dari Google Sheets
+                </label>
+                <textarea
+                  rows={5}
+                  value={bulkLinkRawText}
+                  onChange={(e) => setBulkLinkRawText(e.target.value)}
+                  placeholder={'1.1 RKJM Madrasah 2026\thttps://drive.google.com/file/d/xxxx/view\n1.2 SK Tim Pengembang\thttps://drive.google.com/file/d/yyyy/view'}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono"
+                />
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <p className="text-[11px] text-slate-500">
+                    Tip: Jika nama file diawali kode (misal <span className="font-mono font-semibold">1.2 SK...</span>), kode indikator terisi otomatis.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleParseBulkLinks}
+                    className="px-4 py-2 bg-blue-700 hover:bg-blue-600 text-white text-xs font-semibold rounded-xl shrink-0"
+                  >
+                    Proses & Cek Duplikat
+                  </button>
+                </div>
+              </div>
+
+              {bulkLinkParsed.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-700">
+                    <span>Pratinjau ({bulkLinkParsed.length} Baris)</span>
+                    <div className="flex items-center gap-2">
+                      <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-full text-[11px]">
+                        Baru: {bulkLinkParsed.filter((i) => !i.isDuplicate).length}
+                      </span>
+                      <span className="px-2 py-0.5 bg-amber-100 text-amber-800 rounded-full text-[11px]">
+                        Duplikat (Dilewati): {bulkLinkParsed.filter((i) => i.isDuplicate).length}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                    {bulkLinkParsed.map((item, idx) => (
+                      <div
+                        key={item.id}
+                        className={`flex items-center gap-2 p-2 rounded-xl border text-xs ${
+                          item.isDuplicate ? 'bg-amber-50/70 border-amber-200 opacity-75' : 'bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        <input
+                          type="text"
+                          disabled={item.isDuplicate}
+                          value={item.indicator_code}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setBulkLinkParsed((prev) => prev.map((q, i) => (i === idx ? { ...q, indicator_code: val } : q)));
+                          }}
+                          className="w-20 px-2 py-1 border border-slate-300 rounded-lg font-bold text-center bg-white"
+                        />
+                        <input
+                          type="text"
+                          disabled={item.isDuplicate}
+                          value={item.title}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setBulkLinkParsed((prev) => prev.map((q, i) => (i === idx ? { ...q, title: val } : q)));
+                          }}
+                          className="flex-1 px-2 py-1 border border-slate-300 rounded-lg bg-white"
+                        />
+                        {item.isDuplicate ? (
+                          <span className="px-2 py-0.5 bg-amber-200 text-amber-900 rounded-md text-[10px] font-bold shrink-0">
+                            Sudah Ada
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-md text-[10px] font-bold shrink-0">
+                            Baru
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setBulkLinkParsed((prev) => prev.filter((_, i) => i !== idx))}
+                          className="p-1 text-red-500 hover:bg-red-50 rounded-lg"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowBulkLinkModal(false)}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-200 rounded-xl"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveBulkLinks}
+                disabled={isSavingBulkLinks || bulkLinkParsed.filter((i) => !i.isDuplicate).length === 0}
+                className="px-5 py-2 bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold rounded-xl"
+              >
+                {isSavingBulkLinks
+                  ? 'Menyimpan...'
+                  : `Simpan ${bulkLinkParsed.filter((i) => !i.isDuplicate).length} Link Baru`}
               </button>
             </div>
           </div>
